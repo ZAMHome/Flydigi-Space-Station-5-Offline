@@ -8,7 +8,7 @@ const SITES = {
   keyboard: "https://keyboard.flydigi.com/"
 };
 const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
-const ASSET_EXT = /\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|gif|ico|mp4|webm)$/i;
+const ASSET_EXT = /\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|otf|eot|gif|ico|mp4|webm)$/i;
 
 async function get(url) {
   const response = await fetch(url, { headers: { "user-agent": USER_AGENT, "accept": "*/*" }, redirect: "follow", signal: AbortSignal.timeout(45000) });
@@ -51,7 +51,7 @@ function refsFrom(source, currentUrl) {
 }
 function htmlEntryUrls(html, base) {
   const out = new Set();
-  const re = /<(?:script|link)\b[^>]*(?:src|href)\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  const re = /<[^>]+(?:src|href)\s*=\s*["']([^"']+)["'][^>]*>/gi;
   let m;
   while ((m = re.exec(html))) {
     try {
@@ -101,7 +101,7 @@ async function downloadGraph(html, base, outDir, prefix) {
         await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
         if (source !== null) {
           for (const ref of refsFrom(source, url)) {
-            if (/\.(?:m?js|css|wasm|woff2?|ttf)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
+            if (/\.(?:m?js|css|wasm|woff2?|ttf|otf|eot)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
             if (!seen.has(ref)) queue.push(ref);
           }
         }
