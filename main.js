@@ -1423,10 +1423,13 @@ ipcMain.on('fdg-window-close', () => {
       chromium: process.versions.chrome
     };
     console.error('[fdg-startup-watchdog] UI mount was not reported', state);
-    dialog.showMessageBox({
+    // Parent the native dialog to the app window. An unowned Windows dialog
+    // can open behind a frameless BrowserWindow and look like it never appeared.
+    try { if (!win.isVisible()) win.show(); win.focus(); } catch (_) {}
+    dialog.showMessageBox(win, {
       type: 'error',
       title: 'FSS5 Offline — диагностика запуска',
-      message: 'Главный интерфейс не сообщил о завершении отрисовки.',
+      message: 'Главный интерфейс не подтвердил видимую отрисовку.',
       detail: JSON.stringify(state, null, 2) + '\\n\\nСделайте скриншот этого окна и пришлите его.',
       buttons: ['OK'],
       noLink: true
