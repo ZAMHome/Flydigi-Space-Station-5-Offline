@@ -103,7 +103,7 @@ async function downloadGraph(html, base, outDir, prefix) {
 
     const refs = source === null ? [] : refsFrom(source, url);
     for (const ref of refs) {
-      if (/\.(?:m?js|css|wasm|woff2?|ttf|otf|eot)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
+      if (/\.(?:m?js|css|wasm)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
     }
     completed++;
     if (completed % 25 === 0) console.log("Downloaded", completed, "assets for", base, "(queued:", queue.length - completed, ")");
@@ -180,6 +180,84 @@ function rewriteKeyboardAssetPaths(source) {
     .replace(/(["'`(])\/images\//g, "$1/keyboard/images/");
 }
 
+async function collectFiles(dir, relative = "") {
+  const result = [];
+  let entries = [];
+  try { entries = await fs.readdir(dir, { withFileTypes: true }); }
+  catch (error) { if (error.code === "ENOENT") return result; throw error; }
+  for (const entry of entries) {
+    const rel = path.join(relative, entry.name);
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) result.push(...await collectFiles(full, rel));
+    else if (entry.isFile()) result.push({ full, relative: rel });
+  }
+  return result;
+}
+
+async function copySharedStaticAssets() {
+  const keyboardRoot = path.join(ROOT, "keyboard", "assets");
+  const stationRoot = path.join(ROOT, "assets");
+  const media = /\.(?:woff2?|ttf|otf|eot|svg|png|jpe?g|webp|gif|ico)$/i;
+  let copied = 0;
+  for (const file of await collectFiles(keyboardRoot)) {
+    if (!media.test(file.relative)) continue;
+    const destination = path.join(stationRoot, file.relative);
+    try { await fs.access(destination); continue; }
+    catch (error) { if (error.code !== "ENOENT") throw error; }
+    await fs.mkdir(path.dirname(destination), { recursive: true });
+    await fs.copyFile(file.full, destination);
+    copied++;
+  }
+  return copied;
+}
+
+async function repairMissingFontSources() {
+  let trimmed = 0;
+  let removed = 0;
+  for (const root of ["assets", "keyboard/assets"]) {
+    for (const file of await collectFiles(path.join(ROOT, root))) {
+      if (!file.full.endsWith(".css")) continue;
+      const css = await fs.readFile(file.full, "utf8");
+      const blocks = [...css.matchAll(/@font-face\s*\{[^}]*\}/g)];
+      let output = css;
+      for (const match of blocks.reverse()) {
+        const block = match[0];
+        if (/url\(\s*["']?data:/i.test(block)) continue;
+        const srcMatch = block.match(/\bsrc\s*:\s*([^;]+);/i);
+        if (!srcMatch) continue;
+        const sources = srcMatch[1].split(/,(?![^()]*\))/).map(x => x.trim());
+        const valid = [];
+        for (const source of sources) {
+          const urlMatch = source.match(/url\(\s*["']?([^)"']+)["']?\s*\)/i);
+          if (!urlMatch || /^(?:data:|https?:|\/\/)/i.test(urlMatch[1])) {
+            valid.push(source);
+            continue;
+          }
+          const cssRelative = path.relative(ROOT, file.full).split(path.sep).join("/");
+          const url = new URL(urlMatch[1], "http://127.0.0.1/" + cssRelative);
+          if (url.origin !== "http://127.0.0.1") {
+            valid.push(source);
+            continue;
+          }
+          const target = path.join(ROOT, decodeURIComponent(url.pathname).replace(/^\/+/, ""));
+          try { await fs.access(target); valid.push(source); } catch {}
+        }
+        let replacement;
+        if (!valid.length) {
+          replacement = "";
+          removed++;
+        } else {
+          replacement = block.replace(srcMatch[0], "src:" + valid.join(",") + ";");
+          if (valid.length !== sources.length) trimmed++;
+        }
+        output = output.slice(0, match.index) + replacement + output.slice(match.index + block.length);
+      }
+      if (output !== css) await fs.writeFile(file.full, output, "utf8");
+    }
+  }
+  return { trimmed, removed };
+}
+
 async function preserveCustomLocaleAssets() {
   const relativePaths = [
     "assets/AppLanguage",
@@ -233,6 +311,9 @@ async function preserveCustomLocaleAssets() {
     throw error;
   }
   await restoreCustomLocales();
+  const copiedSharedAssets = await copySharedStaticAssets();
+  const fontRepair = await repairMissingFontSources();
+  console.log("Shared assets copied:", copiedSharedAssets, "font sources trimmed:", fontRepair.trimmed, "font faces removed:", fontRepair.removed);
 
   const stationIndex = await fs.readFile(path.join(ROOT, "index.html"), "utf8");
   await writeText(path.join(ROOT, "index.html"), replaceExternalHead(stationIndex, stationHtml));
@@ -301,7 +382,9 @@ async function preserveCustomLocaleAssets() {
     keyboardPatchApplied: keyboardEntryName === "index-BBTFRQvA.js",
     localizationModules: ["assets/" + runtimeName, "assets/" + controllerName],
     preservedLocaleAssets: ["assets/AppLanguage", "assets/keyboard-XQURQ1BV.svg", "assets/ru.js", "assets/ru.json", "keyboard/assets/AppLanguage"],
-    notes: "Official web assets refreshed at build time; RU patches sourced from the ZAMHome localization extension. Keyboard absolute asset paths are rebased to /keyboard/assets/."
+    copiedSharedAssets,
+    fontRepair,
+    notes: "Official web assets refreshed at build time; RU patches sourced from the ZAMHome localization extension. Keyboard absolute asset paths are rebased to /keyboard/assets/; unavailable font sources are removed only as a last resort."
   };
   await writeText(path.join(ROOT, "BUILD_INFO.json"), JSON.stringify(buildInfo, null, 2) + "\n");
   console.log("Official web assets and localization refreshed successfully. Extension:", manifest.version);
