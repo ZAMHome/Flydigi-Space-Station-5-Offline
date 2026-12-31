@@ -1401,6 +1401,45 @@ ipcMain.on('fdg-window-close', () => {
   app.on('browser-window-blur', () => setRendererIdle(true));
   app.on('browser-window-focus', () => setRendererIdle(false));
 
+  // Renderer-side blank-screen watchdog. This is injected by Electron itself,
+  // so it still works when the page's inline/module JavaScript fails to execute.
+  win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+    console.error('[fdg-main-diagnostic] did-fail-load', code, description, url, 'mainFrame=' + isMainFrame);
+  });
+  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    if (level >= 2) console.error('[fdg-renderer-console]', message, sourceId + ':' + line);
+  });
+  win.webContents.on('did-finish-load', () => {
+    setTimeout(() => {
+      if (win.isDestroyed()) return;
+      win.webContents.executeJavaScript(`(() => {
+        const root = document.getElementById('root');
+        const text = root ? (root.innerText || '').trim() : '';
+        const visibleContent = !!(root && (text || root.querySelector('canvas,svg,img,video,iframe,[data-reactroot]')));
+        if (visibleContent || document.getElementById('fdg-electron-watchdog')) return;
+        const panel = document.createElement('section');
+        panel.id = 'fdg-electron-watchdog';
+        panel.style.cssText = 'position:fixed;inset:42px 18px 18px;z-index:2147483647;overflow:auto;padding:22px;border:1px solid #718096;border-radius:10px;background:#111722;color:#edf2f7;font:14px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px #000a';
+        const heading = document.createElement('h2');
+        heading.textContent = 'FSS5 Offline: интерфейс не отрисован';
+        heading.style.cssText = 'margin:0 0 12px;font-size:20px';
+        const details = document.createElement('pre');
+        details.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;background:#080c12;border-radius:8px;color:#dbeafe';
+        const entries = performance.getEntriesByType('resource').slice(-35).map(x => x.name + ' [' + Math.round(x.duration) + ' ms]');
+        const errors = window.__fdgBootLog || [];
+        details.textContent = 'URL: ' + location.href +
+          '\\nreadyState: ' + document.readyState +
+          '\\nroot: ' + !!root +
+          '\\nroot children: ' + (root ? root.childElementCount : 'n/a') +
+          '\\nroot text: ' + (text || '(empty)') +
+          '\\n\\nPage boot log:\\n' + (errors.join('\\n') || '(none)') +
+          '\\n\\nLast loaded resources:\\n' + (entries.join('\\n') || '(none)');
+        panel.append(heading, details);
+        document.body.appendChild(panel);
+      })()`).catch(error => console.error('[fdg-main-diagnostic] injection failed', error));
+    }, 10000);
+  });
+
   await win.loadURL(`http://127.0.0.1:${port}/`);
 }
 
