@@ -80,7 +80,7 @@ async function downloadGraph(html, base, outDir, prefix) {
     try {
       response = await get(url);
     } catch (error) {
-      const optionalPath = /\\/(?:locales|configs)\\//i.test(parsed.pathname);
+      const optionalPath = /\/(?:locales|configs)\//i.test(parsed.pathname);
       const optionalFailure = /HTTP 404/.test(String(error)) || error?.name === "TimeoutError" || error?.name === "AbortError";
       if ((!required.has(url) || optionalPath) && optionalFailure) {
         console.warn("Skipping optional resource not published by Flydigi:", parsed.pathname);
@@ -93,7 +93,7 @@ async function downloadGraph(html, base, outDir, prefix) {
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length) throw new Error("Empty asset: " + url);
     const type = (response.headers.get("content-type") || "").toLowerCase();
-    const isTextAsset = /javascript|ecmascript|text\\/css/.test(type) || /\\.(?:m?js|css)$/i.test(parsed.pathname);
+    const isTextAsset = /javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname);
     const source = isTextAsset ? buffer.toString("utf8") : null;
     const localSource = prefix === "keyboard" && source !== null
       ? rewriteKeyboardAssetPaths(source)
@@ -102,7 +102,7 @@ async function downloadGraph(html, base, outDir, prefix) {
 
     const refs = source === null ? [] : refsFrom(source, url);
     for (const ref of refs) {
-      if (/\\.(?:m?js|css|wasm|woff2?|ttf|otf|eot)(?:\\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
+      if (/\.(?:m?js|css|wasm|woff2?|ttf|otf|eot)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
     }
     completed++;
     if (completed % 25 === 0) console.log("Downloaded", completed, "assets for", base, "(queued:", queue.length - completed, ")");
