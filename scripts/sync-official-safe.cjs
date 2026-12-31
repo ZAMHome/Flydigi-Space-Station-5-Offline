@@ -28,6 +28,7 @@ async function copyPath(source, destination) {
 async function main() {
   const backupRoot = await fs.mkdtemp(path.join(os.tmpdir(), "fss5-official-sync-"));
   const existed = new Map();
+  let preserveBackup = false;
 
   try {
     for (const relative of TARGETS) {
@@ -52,19 +53,30 @@ async function main() {
       throw new Error("Official-resource refresh failed (exit code " + exitCode + ").");
     }
 
-    console.log("[FSS5] Resource refresh completed. Previous files are retained in the system temp area until cleanup.");
+    console.log("[FSS5] Official resources and localization refreshed successfully.");
   } catch (error) {
     console.error("[FSS5] Refresh failed; restoring the previous working resources.");
-    for (const relative of TARGETS) {
-      const destination = path.join(ROOT, relative);
-      await fs.rm(destination, { recursive: true, force: true });
-      if (existed.get(relative)) {
-        await copyPath(path.join(backupRoot, relative), destination);
+    try {
+      for (const relative of TARGETS) {
+        const destination = path.join(ROOT, relative);
+        await fs.rm(destination, { recursive: true, force: true });
+        if (existed.get(relative)) {
+          await copyPath(path.join(backupRoot, relative), destination);
+        }
       }
+    } catch (restoreError) {
+      preserveBackup = true;
+      throw new Error(
+        String(error && error.message || error) +
+        "\\nAdditionally, automatic restore failed: " +
+        String(restoreError && restoreError.message || restoreError) +
+        "\\nBackup retained at: " + backupRoot
+      );
     }
     throw error;
   } finally {
-    await fs.rm(backupRoot, { recursive: true, force: true });
+    if (!preserveBackup) await fs.rm(backupRoot, { recursive: true, force: true });
+    else console.error("[FSS5] Recovery backup retained at:", backupRoot);
   }
 }
 
