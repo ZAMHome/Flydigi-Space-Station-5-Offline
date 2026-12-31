@@ -1,8 +1,9 @@
-/* Offline adaptation of the ZAMHome FSS5 RU extension DOM translator.
-   Uses the same proven text map and MutationObserver strategy; no i18n runtime replacement. */
+/* Russian DOM localization adapted from ZAMHome's FSS5 extension.
+   Reversible translations allow the app's own language selector to work. */
 (()=>{
 "use strict";
-if(location.protocol!=="http:"&&location.protocol!=="https:")return;
+const KEY="flydigi.web.language";
+const ATTRS=["title","aria-label","placeholder","alt"];
 const TEXT_RU={
 "Before using Space Station, please read and agree to our terms":"Перед использованием Space Station ознакомьтесь с условиями и подтвердите своё согласие.",
 "We never record keystrokes, game account details, or computer folder paths.":"Мы никогда не записываем нажатия клавиш, данные игровых аккаунтов и пути к папкам на компьютере.",
@@ -158,40 +159,87 @@ const TEXT_RU={
 
  // The contact email is a separate link node in the agreement.
  TEXT_RU["When you have other issues related to complaints, suggestions, or feedback, please contact us via"]="По вопросам, жалобам, предложениям и отзывам обращайтесь к нам по адресу";
-const ATTRS=["title","aria-label","placeholder","alt"];
-function isRussian(){try{return localStorage.getItem("flydigi.web.language")==="ru"}catch{return false}}
+TEXT_RU["X-Haptics and firmware update features are currently supported in the desktop Space Station only. Please download the desktop Space Station."]="Функции X-Haptics и обновления прошивки поддерживаются только в настольной версии Space Station. Пожалуйста, скачайте настольную версию Space Station.";
+TEXT_RU["X-Haptics and"]="X-Haptics и";
+TEXT_RU["firmware update"]="обновление прошивки";
+TEXT_RU["features are currently supported in the"]="поддерживаются только в";
+TEXT_RU["desktop Space Station"]="настольной версии Space Station";
+TEXT_RU["only. Please download the desktop Space Station."]="Пожалуйста, скачайте настольную версию Space Station.";
+TEXT_RU["Available in the desktop app only"]="Доступно только в приложении для ПК";
+TEXT_RU["Download the desktop app"]="Скачать приложение для ПК";
+
+const originalText=new WeakMap(),originalAttrs=new WeakMap();
+const isRussian=()=>{try{return (localStorage.getItem(KEY)||"").toLowerCase().startsWith("ru")}catch{return false}};
 function translateNode(node){
- if(!isRussian()||!node)return;
- const walk=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+ if(!node)return;
+ const ru=isRussian();
+ const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
  let textNode;
- while((textNode=walk.nextNode())){
+ while((textNode=walker.nextNode())){
   const parent=textNode.parentElement;
   if(!parent||/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT)$/i.test(parent.tagName))continue;
-  const raw=textNode.nodeValue,trimmed=raw.trim(),translated=TEXT_RU[trimmed];
-  if(translated)textNode.nodeValue=raw.replace(trimmed,translated);
+  const raw=textNode.nodeValue||"",trimmed=raw.trim();
+  if(ru){
+   const translated=TEXT_RU[trimmed];
+   if(translated){if(!originalText.has(textNode))originalText.set(textNode,raw);textNode.nodeValue=raw.replace(trimmed,translated)}
+  }else if(originalText.has(textNode)){
+   const original=originalText.get(textNode),translated=TEXT_RU[trimmed];
+   if(translated&&raw===raw.replace(trimmed,translated))textNode.nodeValue=original;
+   originalText.delete(textNode);
+  }
  }
  const elements=node.nodeType===Node.ELEMENT_NODE?[node,...node.querySelectorAll("*")]:
   node.querySelectorAll?[...node.querySelectorAll("*")]:[];
  for(const el of elements){
-  for(const attr of ATTRS){const value=el.getAttribute(attr);if(value&&TEXT_RU[value])el.setAttribute(attr,TEXT_RU[value]);}
+  for(const attr of ATTRS){
+   const value=el.getAttribute(attr);if(!value)continue;
+   if(ru&&TEXT_RU[value]){
+    let saved=originalAttrs.get(el);if(!saved){saved={};originalAttrs.set(el,saved)}
+    if(!(attr in saved))saved[attr]=value;
+    el.setAttribute(attr,TEXT_RU[value]);
+   }else if(!ru){
+    const saved=originalAttrs.get(el);
+    if(saved&&attr in saved){if(el.getAttribute(attr)===TEXT_RU[saved[attr]])el.setAttribute(attr,saved[attr]);delete saved[attr]}
+   }
+  }
   if(el.shadowRoot){
    translateNode(el.shadowRoot);
-   try{textObserver.observe(el.shadowRoot,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS})}catch{}
+   try{observer.observe(el.shadowRoot,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS})}catch{}
   }
  }
 }
-const textObserver=new MutationObserver(records=>{
- if(!isRussian())return;
- for(const record of records){
-  if(record.type==="characterData")translateNode(record.target.parentElement||document);
-  for(const node of record.addedNodes||[])if(node.nodeType===Node.ELEMENT_NODE||node.nodeType===Node.DOCUMENT_FRAGMENT_NODE)translateNode(node);
-  if(record.type==="attributes")translateNode(record.target);
+function hideWebRecommendations(root=document){
+ const selectors='[data-spec*="web-recommend" i],[class*="web-recommend" i],[class*="webRecommend"]';
+ try{root.querySelectorAll(selectors).forEach(el=>{el.style.setProperty("display","none","important")})}catch{}
+ const candidates=root.querySelectorAll?root.querySelectorAll("p,div,section,aside"): [];
+ for(const el of candidates){
+  const txt=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
+  if(txt.length<260&&/(рекомендуется обновлять|recommended to update|recommended.*update|建议.*更新)/i.test(txt)&&/(веб-приложение|web application|web app|网页版|網頁版)/i.test(txt)){
+   let target=el;
+   for(let n=0;n<2&&target.parentElement&&target.parentElement.textContent.trim().length<280;n++)target=target.parentElement;
+   target.style.setProperty("display","none","important");
+  }
+ }
+}
+function apply(root=document){translateNode(root);hideWebRecommendations(root)}
+const observer=new MutationObserver(records=>{
+ for(const rec of records){
+  if(rec.type==="characterData")apply(rec.target.parentElement||document);
+  for(const n of rec.addedNodes||[])if(n.nodeType===Node.ELEMENT_NODE||n.nodeType===Node.DOCUMENT_FRAGMENT_NODE)apply(n);
+  if(rec.type==="attributes")apply(rec.target);
  }
 });
 function start(){
  if(!document.documentElement)return;
- translateNode(document.documentElement);
- textObserver.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});
+ apply(document.documentElement);
+ observer.observe(document.documentElement,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:ATTRS});
 }
+try{
+ const originalSet=Storage.prototype.setItem;
+ Storage.prototype.setItem=function(key,value){const result=originalSet.call(this,key,value);if(key===KEY){document.dispatchEvent(new Event("fdg-language-changed"));}return result};
+ const originalRemove=Storage.prototype.removeItem;
+ Storage.prototype.removeItem=function(key){const result=originalRemove.call(this,key);if(key===KEY)document.dispatchEvent(new Event("fdg-language-changed"));return result};
+ document.addEventListener("fdg-language-changed",()=>apply(document.documentElement));
+}catch{}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
 })();
