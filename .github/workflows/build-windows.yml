@@ -28,7 +28,7 @@ jobs:
         run: npm ci
 
       - name: Refresh official Space Station, Keyboard and RU localization
-        run: node scripts/sync-official-web.cjs
+        run: node scripts/sync-official-safe.cjs
 
       - name: Verify synchronized app resources
         shell: pwsh
@@ -54,6 +54,7 @@ jobs:
           node --check main.js
           node --check offline-ru-overlay.js
           node --check scripts/sync-official-web.cjs
+  node --check scripts/sync-official-safe.cjs
           node --check scripts/verify-offline-assets.cjs
 
       - name: Verify every bundled asset and keyboard API contract
