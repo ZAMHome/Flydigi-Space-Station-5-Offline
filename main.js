@@ -863,7 +863,7 @@ function attachEngineWsProxy(server) {
 }
 
 function startServer() {
-  return new Promise(resolve => {
+  return new Promise((resolve, reject) => {
     server = http.createServer((req, res) => {
       const pathname = decodeURIComponent(new URL(req.url, 'http://127.0.0.1').pathname);
 
@@ -1142,7 +1142,13 @@ function startServer() {
       });
     });
 
-    server.listen(18756, '127.0.0.1', () => resolve(server.address().port));
+    // Use an OS-assigned free port. A stale second FSS5 process or another
+    // local service must not leave startup waiting forever on the old fixed port.
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.removeListener('error', reject);
+      resolve(server.address().port);
+    });
   });
 }
 
@@ -1636,6 +1642,14 @@ app.whenReady().then(async () => {
   app.on('activate', async () => {
     if (BrowserWindow.getAllWindows().length === 0) await createWindow(port);
   });
+}).catch((error) => {
+  console.error('[fdg-startup-fatal]', error);
+  dialog.showErrorBox(
+    'Flydigi Space Station Offline — ошибка запуска',
+    'Не удалось запустить локальный сервер или создать окно приложения.\\n\\n' +
+    String(error && (error.stack || error.message) || error)
+  );
+  app.quit();
 });
 
 app.on('before-quit', () => {
