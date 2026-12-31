@@ -1415,8 +1415,9 @@ ipcMain.on('fdg-window-close', () => {
       win.webContents.executeJavaScript(`(() => {
         const root = document.getElementById('root');
         const text = root ? (root.innerText || '').trim() : '';
-        const visibleContent = !!(root && (text || root.querySelector('canvas,svg,img,video,iframe,[data-reactroot]')));
-        if (visibleContent || document.getElementById('fdg-electron-watchdog')) return;
+        // Always show diagnostics on a blank-screen report. React may have
+        // mounted hidden SVG/DOM nodes; child presence is not proof of a visible UI.
+        if (document.getElementById('fdg-electron-watchdog')) return;
         const panel = document.createElement('section');
         panel.id = 'fdg-electron-watchdog';
         panel.style.cssText = 'position:fixed;inset:42px 18px 18px;z-index:2147483647;overflow:auto;padding:22px;border:1px solid #718096;border-radius:10px;background:#111722;color:#edf2f7;font:14px/1.5 system-ui,sans-serif;box-shadow:0 12px 40px #000a';
@@ -1432,6 +1433,10 @@ ipcMain.on('fdg-window-close', () => {
           '\\nroot: ' + !!root +
           '\\nroot children: ' + (root ? root.childElementCount : 'n/a') +
           '\\nroot text: ' + (text || '(empty)') +
+          '\\nroot HTML: ' + (root ? root.innerHTML.slice(0, 1800) : '(missing)') +
+          '\\nbody children: ' + (document.body ? document.body.childElementCount : 'n/a') +
+          '\\nbody background: ' + (document.body ? getComputedStyle(document.body).backgroundColor : 'n/a') +
+          '\\nroot display/visibility/opacity: ' + (root ? [getComputedStyle(root).display, getComputedStyle(root).visibility, getComputedStyle(root).opacity].join(' / ') : 'n/a') +
           '\\n\\nPage boot log:\\n' + (errors.join('\\n') || '(none)') +
           '\\n\\nLast loaded resources:\\n' + (entries.join('\\n') || '(none)');
         panel.append(heading, details);
