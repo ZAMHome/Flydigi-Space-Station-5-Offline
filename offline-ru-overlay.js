@@ -237,7 +237,16 @@ function start(){
 }
 try{
  const originalSet=Storage.prototype.setItem;
- Storage.prototype.setItem=function(key,value){const result=originalSet.call(this,key,value);if(key===KEY){document.dispatchEvent(new Event("fdg-language-changed"));}return result};
+ Storage.prototype.setItem=function(key,value){
+  // The offline desktop build is distributed as the Russian edition. Keep
+  // both locale keys aligned even if the upstream app restores its web default.
+  if(key===KEY||key==="keyboard.standalone.locale")value="ru";
+  const result=originalSet.call(this,key,value);
+  if(key===KEY||key==="keyboard.standalone.locale"){
+   try{document.documentElement.lang="ru";document.dispatchEvent(new Event("fdg-language-changed"));}catch{}
+  }
+  return result
+ };
  const originalRemove=Storage.prototype.removeItem;
  Storage.prototype.removeItem=function(key){const result=originalRemove.call(this,key);if(key===KEY)document.dispatchEvent(new Event("fdg-language-changed"));return result};
  document.addEventListener("fdg-language-changed",()=>apply(document.documentElement));
