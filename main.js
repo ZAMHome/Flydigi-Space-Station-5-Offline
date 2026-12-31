@@ -1577,6 +1577,42 @@ function clearMacQuarantineOnce() {
 }
 
 app.whenReady().then(async () => {
+  // Isolated Electron diagnostic: bypass the Flydigi server, preload and app bundle.
+  // Run with: npm run smoke-test
+  if (process.argv.includes('--fdg-electron-smoke-test')) {
+    const smokeHtml = `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Electron Smoke Test</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;
+background:#101722;color:#eef4ff;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{width:min(720px,calc(100% - 40px));padding:36px;border:1px solid #35445a;border-radius:16px;background:#182334}
+h1{margin:0 0 12px;color:#75e0a4;font-size:30px}p{color:#c6d2e2}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:16px;border-radius:8px;background:#0d1420;color:#dce8f8}
+</style></head><body><main><h1>ELECTRON SMOKE TEST OK</h1>
+<p>Electron создал окно и Chromium отобразил HTML. Сервер Flydigi, preload и основной интерфейс в этом тесте не запускаются.</p>
+<pre id="details"></pre></main><script>
+document.getElementById('details').textContent =
+  'Electron: ' + (window.process?.versions?.electron || 'N/A') + '\\n' +
+  'Chromium: ' + (window.process?.versions?.chrome || 'N/A') + '\\n' +
+  'Node: ' + (window.process?.versions?.node || 'N/A') + '\\n' +
+  'Page: ' + location.href;
+</script></body></html>`;
+    const smokeWindow = new BrowserWindow({
+      width: 900, height: 620, minWidth: 640, minHeight: 420,
+      show: true, backgroundColor: '#101722',
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+    });
+    smokeWindow.webContents.on('did-fail-load', (_event, code, description, url) => {
+      dialog.showErrorBox('Electron Smoke Test — ошибка загрузки',
+        'Код: ' + code + '\\n' + description + '\\n' + url);
+    });
+    await smokeWindow.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(smokeHtml));
+    smokeWindow.show();
+    smokeWindow.focus();
+    return;
+  }
+
   try { clearMacQuarantineOnce(); } catch (e) {}
 
   // Optional: some HID devices are on Chromium's blocklist; unblock if needed.
