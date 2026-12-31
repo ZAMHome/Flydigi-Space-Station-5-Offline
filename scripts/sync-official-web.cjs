@@ -63,58 +63,67 @@ function htmlEntryUrls(html, base) {
 }
 async function downloadGraph(html, base, outDir, prefix) {
   const queue = htmlEntryUrls(html, base);
+  const queued = new Set(queue);
   const required = new Set(queue);
-  console.log("Starting official asset graph:", base, "initial assets:", queue.length);
   const seen = new Set();
-  let nextIndex = 0;
   let completed = 0;
-  let failure = null;
-  async function worker() {
-    while (!failure) {
-      const url = queue[nextIndex++];
-      if (!url) return;
-      if (seen.has(url)) continue;
-      seen.add(url);
-      const parsed = new URL(url);
-      const dest = safeDestination(outDir, prefix + parsed.pathname);
-      try {
-        await fs.mkdir(path.dirname(dest), { recursive: true });
-        let response;
-        try {
-          response = await get(url);
-        } catch (error) {
-          if ((!required.has(url) || /\/(?:locales|configs)\//i.test(parsed.pathname)) && /HTTP 404/.test(String(error))) {
-            console.warn("Skipping optional resource not published by Flydigi:", parsed.pathname);
-            completed++;
-            continue;
-          }
-          throw error;
-        }
-        const buffer = Buffer.from(await response.arrayBuffer());
-        if (!buffer.length) throw new Error("Empty asset: " + url);
-        const type = (response.headers.get("content-type") || "").toLowerCase();
-        const isTextAsset = /javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname);
-        const source = isTextAsset ? buffer.toString("utf8") : null;
-        const localSource = prefix === "keyboard" && source !== null
-          ? rewriteKeyboardAssetPaths(source)
-          : source;
-        await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
-        if (source !== null) {
-          for (const ref of refsFrom(source, url)) {
-            if (/\.(?:m?js|css|wasm|woff2?|ttf|otf|eot)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
-            if (!seen.has(ref)) queue.push(ref);
-          }
-        }
+  console.log("Starting official asset graph:", base, "initial assets:", queue.length);
+
+  async function downloadOne(url) {
+    if (seen.has(url)) return [];
+    seen.add(url);
+    const parsed = new URL(url);
+    const dest = safeDestination(outDir, prefix + parsed.pathname);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+
+    let response;
+    try {
+      response = await get(url);
+    } catch (error) {
+      const optionalPath = /\\/(?:locales|configs)\\//i.test(parsed.pathname);
+      const optionalFailure = /HTTP 404/.test(String(error)) || error?.name === "TimeoutError" || error?.name === "AbortError";
+      if ((!required.has(url) || optionalPath) && optionalFailure) {
+        console.warn("Skipping optional resource not published by Flydigi:", parsed.pathname);
         completed++;
-        if (completed % 25 === 0) console.log("Downloaded", completed, "assets for", base, "(queued:", queue.length, ")");
-      } catch (error) {
-        failure = error;
+        return [];
+      }
+      throw error;
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length) throw new Error("Empty asset: " + url);
+    const type = (response.headers.get("content-type") || "").toLowerCase();
+    const isTextAsset = /javascript|ecmascript|text\\/css/.test(type) || /\\.(?:m?js|css)$/i.test(parsed.pathname);
+    const source = isTextAsset ? buffer.toString("utf8") : null;
+    const localSource = prefix === "keyboard" && source !== null
+      ? rewriteKeyboardAssetPaths(source)
+      : source;
+    await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
+
+    const refs = source === null ? [] : refsFrom(source, url);
+    for (const ref of refs) {
+      if (/\\.(?:m?js|css|wasm|woff2?|ttf|otf|eot)(?:\\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
+    }
+    completed++;
+    if (completed % 25 === 0) console.log("Downloaded", completed, "assets for", base, "(queued:", queue.length - completed, ")");
+    return refs;
+  }
+
+  let cursor = 0;
+  while (cursor < queue.length) {
+    const batch = queue.slice(cursor, cursor + 12);
+    cursor += batch.length;
+    const additions = await Promise.all(batch.map(downloadOne));
+    for (const refs of additions) {
+      for (const ref of refs) {
+        if (!queued.has(ref)) {
+          queued.add(ref);
+          queue.push(ref);
+        }
       }
     }
   }
-  const workers = Math.min(8, Math.max(1, queue.length));
-  await Promise.all(Array.from({ length: workers }, () => worker()));
-  if (failure) throw failure;
+
   console.log("Downloaded", seen.size, "official assets from", base);
   return seen;
 }
@@ -173,6 +182,7 @@ function rewriteKeyboardAssetPaths(source) {
 async function preserveCustomLocaleAssets() {
   const relativePaths = [
     "assets/AppLanguage",
+    "assets/keyboard-XQURQ1BV.svg",
     "assets/ru.js",
     "assets/ru.json",
     "keyboard/assets/AppLanguage"
@@ -289,7 +299,7 @@ async function preserveCustomLocaleAssets() {
     keyboardEntry: keyboardEntryName,
     keyboardPatchApplied: keyboardEntryName === "index-BBTFRQvA.js",
     localizationModules: ["assets/" + runtimeName, "assets/" + controllerName],
-    preservedLocaleAssets: ["assets/AppLanguage", "assets/ru.js", "assets/ru.json", "keyboard/assets/AppLanguage"],
+    preservedLocaleAssets: ["assets/AppLanguage", "assets/keyboard-XQURQ1BV.svg", "assets/ru.js", "assets/ru.json", "keyboard/assets/AppLanguage"],
     notes: "Official web assets refreshed at build time; RU patches sourced from the ZAMHome localization extension. Keyboard absolute asset paths are rebased to /keyboard/assets/."
   };
   await writeText(path.join(ROOT, "BUILD_INFO.json"), JSON.stringify(buildInfo, null, 2) + "\n");
