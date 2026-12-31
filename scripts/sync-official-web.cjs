@@ -42,6 +42,36 @@ async function get(url) {
   }
   throw lastError;
 }
+async function getAsset(url) {
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { "user-agent": USER_AGENT, "accept": "*/*" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(75000)
+      });
+      if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (!buffer.length) throw new Error("Empty asset: " + url);
+      return { response, buffer };
+    } catch (error) {
+      lastError = error;
+      const retryable = error?.name === "TimeoutError" ||
+        error?.name === "AbortError" ||
+        error?.name === "TypeError" ||
+        /HTTP 5\d\d/.test(String(error));
+      if (!retryable || attempt === 3) {
+        const detailed = new Error("Asset transfer failed for " + url + " after " + attempt + " attempt(s): " + String(error?.message || error));
+        detailed.name = error?.name || "Error";
+        throw detailed;
+      }
+      console.warn("[FSS5] Asset transfer interrupted; retrying", attempt + "/2:", url);
+      await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+    }
+  }
+  throw lastError;
+}
 async function getText(url) { return (await get(url)).text(); }
 function safeDestination(baseDir, pathname) {
   const clean = decodeURIComponent(pathname).replace(/^\/+/, "");
@@ -105,8 +135,11 @@ async function downloadGraph(html, base, outDir, prefix) {
     await fs.mkdir(path.dirname(dest), { recursive: true });
 
     let response;
+    let buffer;
     try {
-      response = await get(url);
+      const asset = await getAsset(url);
+      response = asset.response;
+      buffer = asset.buffer;
     } catch (error) {
       const optionalPath = /\/(?:locales|configs)\//i.test(parsed.pathname);
       const optionalFailure = /HTTP 404/.test(String(error)) || error?.name === "TimeoutError" || error?.name === "AbortError";
@@ -117,9 +150,6 @@ async function downloadGraph(html, base, outDir, prefix) {
       }
       throw error;
     }
-
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (!buffer.length) throw new Error("Empty asset: " + url);
     const type = (response.headers.get("content-type") || "").toLowerCase();
     const isTextAsset = /javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname);
     const source = isTextAsset ? buffer.toString("utf8") : null;
