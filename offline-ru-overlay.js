@@ -159,16 +159,9 @@ const TEXT_RU={
 
  // The contact email is a separate link node in the agreement.
  TEXT_RU["When you have other issues related to complaints, suggestions, or feedback, please contact us via"]="По вопросам, жалобам, предложениям и отзывам обращайтесь к нам по адресу";
+
 TEXT_RU["网页版尚未开放，请使用桌面版"]="Веб-версия пока недоступна. Пожалуйста, используйте настольную версию.";
 TEXT_RU["X-Haptics and firmware update features are currently supported in the desktop Space Station only. Please download the desktop Space Station."]="Функции X-Haptics и обновления прошивки поддерживаются только в настольной версии Space Station. Пожалуйста, скачайте настольную версию Space Station.";
-TEXT_RU["X-Haptics and"]="X-Haptics и";
-TEXT_RU["firmware update"]="обновление прошивки";
-TEXT_RU["features are currently supported in the"]="поддерживаются только в";
-TEXT_RU["desktop Space Station"]="настольной версии Space Station";
-TEXT_RU["only. Please download the desktop Space Station."]="Пожалуйста, скачайте настольную версию Space Station.";
-TEXT_RU["Available in the desktop app only"]="Доступно только в приложении для ПК";
-TEXT_RU["Download the desktop app"]="Скачать приложение для ПК";
-
 const originalText=new WeakMap(),originalAttrs=new WeakMap();
 const isRussian=()=>{try{return (localStorage.getItem(KEY)||"").toLowerCase().startsWith("ru")}catch{return false}};
 function translateNode(node){
