@@ -180,7 +180,8 @@ function translateNode(node){
   if(!parent||/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|INPUT)$/i.test(parent.tagName))continue;
   const raw=textNode.nodeValue||"",trimmed=raw.trim();
   if(ru){
-   const translated=TEXT_RU[trimmed];
+   const context=parent.parentElement?.textContent||"";
+   const translated=TEXT_RU[trimmed]||(trimmed==="and"&&/X-Haptics[\s\S]*firmware update/i.test(context)?"и":undefined);
    if(translated){if(!originalText.has(textNode))originalText.set(textNode,raw);textNode.nodeValue=raw.replace(trimmed,translated)}
   }else if(originalText.has(textNode)){
    const original=originalText.get(textNode),translated=TEXT_RU[trimmed];
@@ -212,6 +213,10 @@ function hideWebRecommendations(root=document){
  const selectors='[data-spec*="web-recommend" i],[class*="web-recommend" i],[class*="webRecommend"]';
  try{root.querySelectorAll(selectors).forEach(el=>{el.style.setProperty("display","none","important")})}catch{}
  const candidates=root.querySelectorAll?root.querySelectorAll("p,div,section,aside"): [];
+ for(const link of root.querySelectorAll?root.querySelectorAll("a[href*=space_station.flydigi.com]"):[]){
+  const p=link.closest("p")||link.parentElement;
+  if(p&&p.textContent.trim().length<260)p.style.setProperty("display","none","important");
+ }
  for(const el of candidates){
   const txt=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
   if(txt.length<260&&/(рекомендуется обновлять|recommended to update|recommended.*update|建议.*更新)/i.test(txt)&&/(веб-приложение|web application|web app|网页版|網頁版)/i.test(txt)){
