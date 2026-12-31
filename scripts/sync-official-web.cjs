@@ -71,10 +71,14 @@ async function downloadGraph(html, base, outDir, prefix) {
     const response = await get(url);
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length) throw new Error("Empty asset: " + url);
-    await fs.writeFile(dest, buffer);
     const type = (response.headers.get("content-type") || "").toLowerCase();
-    if (/javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname)) {
-      const source = buffer.toString("utf8");
+    const isTextAsset = /javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname);
+    const source = isTextAsset ? buffer.toString("utf8") : null;
+    const localSource = prefix === "keyboard" && source !== null
+      ? rewriteKeyboardAssetPaths(source)
+      : source;
+    await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
+    if (source !== null) {
       for (const ref of refsFrom(source, url)) if (!seen.has(ref)) queue.push(ref);
     }
     if (seen.size % 25 === 0) console.log("Downloaded", seen.size, "assets for", base);
@@ -126,18 +130,66 @@ async function writeText(file, text) {
   await fs.writeFile(file, text, "utf8");
 }
 
+function rewriteKeyboardAssetPaths(source) {
+  return source
+    .replaceAll("https://keyboard.flydigi.com/assets/", "/keyboard/assets/")
+    .replaceAll("https://keyboard.flydigi.com/images/", "/keyboard/images/")
+    .replace(/(["'`(])\/assets\//g, "$1/keyboard/assets/")
+    .replace(/(["'`(])\/images\//g, "$1/keyboard/images/");
+}
+
+async function preserveCustomLocaleAssets() {
+  const relativePaths = [
+    "assets/AppLanguage",
+    "assets/ru.js",
+    "assets/ru.json",
+    "keyboard/assets/AppLanguage"
+  ];
+  const backupRoot = path.join(ROOT, ".sync-preserve");
+  await fs.rm(backupRoot, { recursive: true, force: true });
+  const saved = [];
+  for (const relative of relativePaths) {
+    const source = path.join(ROOT, relative);
+    try {
+      await fs.access(source);
+      const backup = path.join(backupRoot, relative);
+      await fs.mkdir(path.dirname(backup), { recursive: true });
+      await fs.cp(source, backup, { recursive: true });
+      saved.push(relative);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  return async () => {
+    for (const relative of saved) {
+      const backup = path.join(backupRoot, relative);
+      const destination = path.join(ROOT, relative);
+      await fs.mkdir(path.dirname(destination), { recursive: true });
+      await fs.cp(backup, destination, { recursive: true, force: false, errorOnExist: false });
+    }
+    await fs.rm(backupRoot, { recursive: true, force: true });
+  };
+}
+
 (async () => {
   const stationHtml = await getText(SITES.station);
   const keyboardHtml = await getText(SITES.keyboard);
   const stationDir = path.join(ROOT, "assets");
   const keyboardAssetsDir = path.join(ROOT, "keyboard", "assets");
-  await fs.rm(stationDir, { recursive: true, force: true });
-  await fs.rm(keyboardAssetsDir, { recursive: true, force: true });
-  await fs.mkdir(stationDir, { recursive: true });
-  await fs.mkdir(keyboardAssetsDir, { recursive: true });
+  const restoreCustomLocales = await preserveCustomLocaleAssets();
+  try {
+    await fs.rm(stationDir, { recursive: true, force: true });
+    await fs.rm(keyboardAssetsDir, { recursive: true, force: true });
+    await fs.mkdir(stationDir, { recursive: true });
+    await fs.mkdir(keyboardAssetsDir, { recursive: true });
 
-  await downloadGraph(stationHtml, SITES.station, ROOT, "");
-  await downloadGraph(keyboardHtml, SITES.keyboard, ROOT, "keyboard");
+    await downloadGraph(stationHtml, SITES.station, ROOT, "");
+    await downloadGraph(keyboardHtml, SITES.keyboard, ROOT, "keyboard");
+  } catch (error) {
+    await restoreCustomLocales();
+    throw error;
+  }
+  await restoreCustomLocales();
 
   const stationIndex = await fs.readFile(path.join(ROOT, "index.html"), "utf8");
   await writeText(path.join(ROOT, "index.html"), replaceExternalHead(stationIndex, stationHtml));
@@ -171,8 +223,7 @@ async function writeText(file, text) {
   const controllerFile = controller
     .replaceAll("https://space_station.flydigi.com/assets/", "/assets/")
     .replaceAll("./i18n-runtime.js", "./" + runtimeName);
-  const keyboardFile = keyboardPatch
-    .replaceAll("https://keyboard.flydigi.com/assets/", "/keyboard/assets/")
+  const keyboardFile = rewriteKeyboardAssetPaths(keyboardPatch)
     .replaceAll("https://space_station.flydigi.com/assets/", "/assets/");
   await writeText(path.join(ROOT, "assets", runtimeName), runtimeFile);
   await writeText(path.join(ROOT, "assets", controllerName), controllerFile);
@@ -203,7 +254,8 @@ async function writeText(file, text) {
     keyboardEntry: keyboardEntryName,
     keyboardPatchApplied: keyboardEntryName === "index-BBTFRQvA.js",
     localizationModules: ["assets/" + runtimeName, "assets/" + controllerName],
-    notes: "Official web assets refreshed at build time; RU patches sourced from the ZAMHome localization extension."
+    preservedLocaleAssets: ["assets/AppLanguage", "assets/ru.js", "assets/ru.json", "keyboard/assets/AppLanguage"],
+    notes: "Official web assets refreshed at build time; RU patches sourced from the ZAMHome localization extension. Keyboard absolute asset paths are rebased to /keyboard/assets/."
   };
   await writeText(path.join(ROOT, "BUILD_INFO.json"), JSON.stringify(buildInfo, null, 2) + "\n");
   console.log("Official web assets and localization refreshed successfully. Extension:", manifest.version);
