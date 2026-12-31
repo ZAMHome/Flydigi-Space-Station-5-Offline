@@ -412,6 +412,25 @@ async function preserveCustomLocaleAssets() {
   if (!stationEntrySrc) throw new Error("Could not identify the official Space Station entry bundle.");
   const stationEntryUrl = new URL(stationEntrySrc, SITES.station).href;
   const stationEntrySource = await getText(stationEntryUrl);
+
+  // The official entry bundle initializes i18next before mounting React.
+  // Keep this initialization synchronous so an Electron renderer cannot remain
+  // on a blank #root while waiting for the deferred init callback.
+  const stationEntryName = path.posix.basename(new URL(stationEntryUrl).pathname);
+  const stationEntryPath = path.join(ROOT, "assets", stationEntryName);
+  let stationEntryLocal = await fs.readFile(stationEntryPath, "utf8");
+  const asyncI18nInit = "resources:{},lng:e.readLanguage(),detection:";
+  const syncI18nInit = "resources:{},lng:e.readLanguage(),initImmediate:!1,detection:";
+  const initCount = stationEntryLocal.split(asyncI18nInit).length - 1;
+  if (initCount === 1) {
+    stationEntryLocal = stationEntryLocal.replace(asyncI18nInit, syncI18nInit);
+    await writeText(stationEntryPath, stationEntryLocal);
+    console.log("Applied Electron-safe synchronous i18n initialization to", stationEntryName);
+  } else if (initCount === 0 && stationEntryLocal.includes(syncI18nInit)) {
+    console.log("Electron-safe synchronous i18n initialization already present in", stationEntryName);
+  } else {
+    throw new Error("Could not safely patch the official i18n startup sequence in " + stationEntryName + " (matches: " + initCount + "). Refusing to produce a potentially blank application.");
+  }
   const i18nNames = [...new Set([...stationEntrySource.matchAll(/from["']\.\/(i18n-[^"']+\.js)["']/g)].map(match => match[1]))];
   if (i18nNames.length < 2) throw new Error("The current Space Station entry bundle no longer exposes the two expected i18n modules; localization patch must be reviewed.");
   const i18nSources = await Promise.all(i18nNames.map(name => getText(new URL("assets/" + name, SITES.station).href)));
