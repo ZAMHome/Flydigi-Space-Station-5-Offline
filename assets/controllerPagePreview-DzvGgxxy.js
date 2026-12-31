@@ -1,0 +1,1 @@
+import{o as e}from"./rolldown-runtime-BCiCTKAo.js";import{o as t}from"./chevron-right-B1KA4MWz.js";var n=e(t(),1),r=(0,n.createContext)(void 0);r.Provider;var i=()=>(0,n.useContext)(r);export{i as t};

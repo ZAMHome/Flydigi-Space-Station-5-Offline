@@ -1,0 +1,2196 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Gamepad testing</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel2: #1c2029;
+    --border: rgba(255,255,255,0.08);
+    --text: #e8eaed;
+    --muted: #8b93a7;
+    --accent: #3b82f6;
+    --ok: #22c55e;
+    --press: #3b82f6;
+    --warn: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .app { min-height: 100%; display: flex; flex-direction: column; }
+  .top {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; background: rgba(15,17,21,0.95); z-index: 10;
+  }
+  .back {
+    color: var(--text); text-decoration: none; font-weight: 600;
+    padding: 6px 10px; border-radius: 8px;
+  }
+  .back:hover { background: rgba(255,255,255,0.06); }
+  .title { font-size: 16px; font-weight: 600; }
+  .device-bar {
+    margin: 12px 20px 0; padding: 10px 14px; border-radius: 12px;
+    background: var(--panel); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .device-name { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,0.6); }
+  .meta { color: var(--muted); font-size: 12px; }
+  .main {
+    flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+    padding: 16px 20px 20px;
+  }
+  @media (max-width: 980px) { .main { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 16px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .label { color: var(--muted); font-size: 13px; }
+  .stat {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 12px; font-variant-numeric: tabular-nums;
+  }
+  .stat b { color: #fff; }
+  .triggers {
+    display: flex; justify-content: space-between; gap: 16px; margin-top: 4px;
+  }
+  .trig-box {
+    flex: 1; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 12px; padding: 10px 12px;
+  }
+  .trig-box .name { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .trig-bar {
+    height: 8px; border-radius: 99px; background: #0d1016; overflow: hidden;
+  }
+  .trig-bar > i {
+    display: block; height: 100%; width: 0%; background: var(--accent);
+    border-radius: 99px;
+  }
+  .trig-val { margin-top: 6px; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .btn-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .btn-cell {
+    min-height: 44px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--panel2);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; color: var(--muted); font-weight: 700; font-size: 12px;
+    transition: background .05s, color .05s, border-color .05s, transform .05s;
+    user-select: none;
+  }
+  .btn-cell .idx { font-size: 10px; font-weight: 500; opacity: 0.6; }
+  .btn-cell.on {
+    background: var(--press); color: #fff; border-color: transparent;
+    transform: scale(1.03);
+    box-shadow: 0 0 14px rgba(59,130,246,0.4);
+  }
+  .sticks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .stick-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .coords {
+    background: var(--panel2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 4px 10px; font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted);
+  }
+  canvas.stick {
+    width: 220px; height: 220px; border-radius: 12px;
+    background: #12151c; border: 1px solid var(--border);
+  }
+  .scale {
+    width: 220px; display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px;
+  }
+  .scale input { flex: 1; }
+  .res-box {
+    width: 100%; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--muted);
+  }
+  .res-box b { color: var(--text); font-variant-numeric: tabular-nums; }
+  .res-box .bits { color: #93c5fd; }
+  .res-box .progress { color: var(--warn); font-size: 11px; margin-top: 4px; }
+  .bottom {
+    display: flex; gap: 20px; flex-wrap: wrap; justify-content: space-between;
+    padding-top: 8px; border-top: 1px solid var(--border); margin-top: auto;
+  }
+  .toggle { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+  .switch {
+    width: 42px; height: 24px; border-radius: 999px; background: #2a3140;
+    border: 1px solid var(--border); position: relative; cursor: pointer; flex-shrink: 0;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 18px; height: 18px; border-radius: 50%; background: #9aa3b5;
+    transition: transform .15s, background .15s;
+  }
+  .switch.on { background: rgba(59,130,246,0.35); border-color: rgba(59,130,246,0.5); }
+  .switch.on::after { transform: translateX(18px); background: var(--accent); }
+  .empty {
+    padding: 28px 16px; text-align: center; color: var(--muted);
+    border: 1px dashed var(--border); border-radius: 12px;
+  }
+  .empty .hint { font-size: 12px; margin-top: 8px; opacity: 0.85; }
+  .pressed-log {
+    min-height: 28px; color: #93c5fd; font-size: 13px; font-weight: 600;
+  }
+  .kb-log {
+    min-height: 22px; color: #fbbf24; font-size: 12px; font-weight: 600;
+  }
+  .circle-stats {
+    width: 100%; background: var(--panel2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 10px; font-size: 12px; color: var(--muted);
+    display: none;
+  }
+  .circle-stats.on { display: block; }
+  .circle-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+
+.mode-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+  margin: 0 0 12px; padding: 10px 14px;
+  background: rgba(255,255,255,0.04); border-radius: 10px;
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.mode-bar .mode-toggle {
+  display: inline-flex; align-items: center; gap: 8px;
+  cursor: pointer; user-select: none; font-size: 13px; color: #e5e7eb;
+}
+.mode-bar input[type=checkbox] { width: 16px; height: 16px; accent-color: #3b82f6; }
+.mode-bar .hint { font-size: 12px; color: #9ca3af; flex: 1; min-width: 180px; }
+</style>
+<script>
+var FDG_TEST_I18N = {
+  "tab": {
+    "en": "Test",
+    "ru": "Тест",
+    "ko": "테스트",
+    "zh-CN": "测试",
+    "zh-TW": "測試",
+    "ja": "テスト",
+    "pol": "Test",
+  },
+  "tabTitle": {
+    "en": "Gamepad test",
+    "ru": "Тест геймпада",
+    "ko": "컨트롤러 테스트",
+    "zh-CN": "手柄测试",
+    "zh-TW": "手把測試",
+    "ja": "コントローラーテスト",
+    "pol": "Test pada",
+  },
+  "pageTitle": {
+    "en": "Gamepad testing",
+    "ru": "Тестирование геймпада",
+    "ko": "컨트롤러 테스트",
+    "zh-CN": "手柄测试",
+    "zh-TW": "手把測試",
+    "ja": "コントローラーテスト",
+    "pol": "Testowanie pada",
+  },
+  "heading": {
+    "en": "Gamepad testing (beta)",
+    "ru": "Тестирование геймпада (beta)",
+    "ko": "컨트롤러 테스트 (beta)",
+    "zh-CN": "手柄测试 (beta)",
+    "zh-TW": "手把測試 (beta)",
+    "ja": "コントローラーテスト (beta)",
+    "pol": "Testowanie pada (beta)",
+  },
+  "back": {
+    "en": "← Back",
+    "ru": "← Назад",
+    "ko": "← 뒤로",
+    "zh-CN": "← 返回",
+    "zh-TW": "← 返回",
+    "ja": "← 戻る",
+    "pol": "← Wstecz",
+  },
+  "hint": {
+    "en": "If the test is not working, power the controller off and on with the switch on the back (keep this window open).",
+    "ru": "Если тест не работает, выключите и включите геймпад переключателем на задней поверхности (не закрывая это окно).",
+    "ko": "테스트가 작동하지 않으면 이 창을 닫지 말고 뒷면 스위치로 컨트롤러 전원을 껐다가 켜세요.",
+    "zh-CN": "如果测试无响应，请用背面开关关闭再打开手柄（不要关闭本窗口）。",
+    "zh-TW": "如果測試無回應，請用背面開關關閉再開啟手把（不要關閉本視窗）。",
+    "ja": "テストが動作しない場合は、このウィンドウを開いたまま背面のスイッチでコントローラーの電源を切り、再度入れてください。",
+    "pol": "Jeśli test nie działa, wyłącz i włącz kontroler przełącznikiem z tyłu (nie zamykając tego okna).",
+  },
+  "motorL": {
+    "en": "Left motor ·",
+    "ru": "Левый мотор ·",
+    "ko": "왼쪽 모터 ·",
+    "zh-CN": "左马达 ·",
+    "zh-TW": "左馬達 ·",
+    "ja": "左モーター ·",
+    "pol": "Lewy silnik ·",
+  },
+  "motorR": {
+    "en": "Right motor ·",
+    "ru": "Правый мотор ·",
+    "ko": "오른쪽 모터 ·",
+    "zh-CN": "右马达 ·",
+    "zh-TW": "右馬達 ·",
+    "ja": "右モーター ·",
+    "pol": "Prawy silnik ·",
+  },
+  "both50": {
+    "en": "Both 50%",
+    "ru": "Оба 50%",
+    "ko": "둘 다 50%",
+    "zh-CN": "双侧 50%",
+    "zh-TW": "兩側 50%",
+    "ja": "両方 50%",
+    "pol": "Oba 50%",
+  },
+  "both100": {
+    "en": "Both 100%",
+    "ru": "Оба 100%",
+    "ko": "둘 다 100%",
+    "zh-CN": "双侧 100%",
+    "zh-TW": "兩側 100%",
+    "ja": "両方 100%",
+    "pol": "Oba 100%",
+  },
+  "leftOnly": {
+    "en": "Left only",
+    "ru": "Только левый",
+    "ko": "왼쪽만",
+    "zh-CN": "仅左侧",
+    "zh-TW": "僅左側",
+    "ja": "左のみ",
+    "pol": "Tylko lewy",
+  },
+  "rightOnly": {
+    "en": "Right only",
+    "ru": "Только правый",
+    "ko": "오른쪽만",
+    "zh-CN": "仅右侧",
+    "zh-TW": "僅右側",
+    "ja": "右のみ",
+    "pol": "Tylko prawy",
+  },
+  "pulse": {
+    "en": "Pulse",
+    "ru": "Импульс",
+    "ko": "펄스",
+    "zh-CN": "脉冲",
+    "zh-TW": "脈衝",
+    "ja": "パルス",
+    "pol": "Impuls",
+  },
+  "motorsStopped": {
+    "en": "Motors stopped",
+    "ru": "Моторы остановлены",
+    "ko": "모터 정지",
+    "zh-CN": "马达已停止",
+    "zh-TW": "馬達已停止",
+    "ja": "モーター停止",
+    "pol": "Silniki zatrzymane",
+  },
+  "buttonsTitle": {
+    "en": "Buttons (API test · mappings)",
+    "ru": "Кнопки (Тест API · сопоставления)",
+    "ko": "버튼 (API 테스트 · 매핑)",
+    "zh-CN": "按键（API 测试 · 映射）",
+    "zh-TW": "按鍵（API 測試 · 對應）",
+    "ja": "ボタン（API テスト · 割り当て）",
+    "pol": "Przyciski (test API · mapowania)",
+  },
+  "buttonsTitleXinput": {
+    "en": "Buttons (XInput / API)",
+    "ru": "Кнопки (XInput / API)",
+    "ko": "버튼 (XInput / API)",
+    "zh-CN": "按键（XInput / API）",
+    "zh-TW": "按鍵（XInput / API）",
+    "ja": "ボタン（XInput / API）",
+    "pol": "Przyciski (XInput / API)",
+  },
+  "pressButtons": {
+    "en": "Press buttons…",
+    "ru": "Нажмите кнопки…",
+    "ko": "버튼을 누르세요…",
+    "zh-CN": "请按按钮…",
+    "zh-TW": "請按按鈕…",
+    "ja": "ボタンを押してください…",
+    "pol": "Naciśnij przyciski…",
+  },
+  "mappingsHint": {
+    "en": "Keyboard / mouse / system mappings will appear here",
+    "ru": "Назначения клавиатуры / мыши / системы появятся здесь",
+    "ko": "키보드 / 마우스 / 시스템 매핑이 여기에 표시됩니다",
+    "zh-CN": "键盘 / 鼠标 / 系统映射将显示在此处",
+    "zh-TW": "鍵盤 / 滑鼠 / 系統對應會顯示在此",
+    "ja": "キーボード / マウス / システムの割り当てがここに表示されます",
+    "pol": "Mapowania klawiatury / myszy / systemu pojawią się tutaj",
+  },
+  "pressAny": {
+    "en": "Press any button on the controller",
+    "ru": "Нажмите любую кнопку на контроллере",
+    "ko": "컨트롤러의 아무 버튼이나 누르세요",
+    "zh-CN": "请按下手柄上的任意按钮",
+    "zh-TW": "請按下手把上的任意按鍵",
+    "ja": "コントローラーのいずれかのボタンを押してください",
+    "pol": "Naciśnij dowolny przycisk na kontrolerze",
+  },
+  "apiInput": {
+    "en": "Input API",
+    "ru": "API ввода",
+    "ko": "입력 API",
+    "zh-CN": "输入 API",
+    "zh-TW": "輸入 API",
+    "ja": "入力 API",
+    "pol": "API wejścia",
+  },
+  "gamepadLabel": {
+    "en": "Gamepad",
+    "ru": "Геймпад",
+    "ko": "컨트롤러",
+    "zh-CN": "手柄",
+    "zh-TW": "手把",
+    "ja": "ゲームパッド",
+    "pol": "Gamepad",
+  },
+  "leftStick": {
+    "en": "Left stick (LX/LY)",
+    "ru": "Левый стик (LX/LY)",
+    "ko": "왼쪽 스틱 (LX/LY)",
+    "zh-CN": "左摇杆 (LX/LY)",
+    "zh-TW": "左搖桿 (LX/LY)",
+    "ja": "左スティック (LX/LY)",
+    "pol": "Lewy stick (LX/LY)",
+  },
+  "rightStick": {
+    "en": "Right stick (RX/RY)",
+    "ru": "Правый стик (RX/RY)",
+    "ko": "오른쪽 스틱 (RX/RY)",
+    "zh-CN": "右摇杆 (RX/RY)",
+    "zh-TW": "右搖桿 (RX/RY)",
+    "ja": "右スティック (RX/RY)",
+    "pol": "Prawy stick (RX/RY)",
+  },
+  "scale": {
+    "en": "Scale",
+    "ru": "Масштаб",
+    "ko": "배율",
+    "zh-CN": "缩放",
+    "zh-TW": "縮放",
+    "ja": "スケール",
+    "pol": "Skala",
+  },
+  "noSignal": {
+    "en": "No gamepad signal",
+    "ru": "Нет сигнала с геймпада",
+    "ko": "컨트롤러 신호 없음",
+    "zh-CN": "无手柄信号",
+    "zh-TW": "無手把訊號",
+    "ja": "ゲームパッド信号なし",
+    "pol": "Brak sygnału z pada",
+  },
+  "noExtraAxes": {
+    "en": "No extra axes in Gamepad API report",
+    "ru": "Нет доп. осей в отчёте Gamepad API",
+    "ko": "Gamepad API 보고서에 추가 축 없음",
+    "zh-CN": "Gamepad API 报告中无额外轴",
+    "zh-TW": "Gamepad API 報告中無額外軸",
+    "ja": "Gamepad API レポートに追加軸なし",
+    "pol": "Brak dodatkowych osi w raporcie Gamepad API",
+  },
+  "tilt": {
+    "en": "Tilt the gamepad or press the activation button…",
+    "ru": "Наклоните геймпад или нажмите кнопку активации…",
+    "ko": "컨트롤러를 기울이거나 활성화 버튼을 누르세요…",
+    "zh-CN": "请倾斜手柄或按下激活按钮…",
+    "zh-TW": "請傾斜手把或按下啟用按鈕…",
+    "ja": "ゲームパッドを傾けるか、起動ボタンを押してください…",
+    "pol": "Przechyl pad lub naciśnij przycisk aktywacji…",
+  },
+  "macosVib": {
+    "en": "macOS: vibration test is unavailable (OS and controller firmware limits). Vibration settings on the Vibration tab are kept; motor check is on Windows or in-game/Steam.",
+    "ru": "macOS: тест вибрации недоступен (ограничение ОС и прошивки геймпада). Настройка вибрации во вкладке «Вибрация» сохраняется; проверка моторов — на Windows или в игре/Steam.",
+    "ko": "macOS: 진동 테스트를 사용할 수 없습니다(OS 및 컨트롤러 펌웨어 제한). 진동 탭 설정은 유지되며, 모터 확인은 Windows 또는 게임/Steam에서 하세요.",
+    "zh-CN": "macOS：振动测试不可用（系统与手柄固件限制）。“振动”页设置会保留；马达检测请在 Windows 或游戏/Steam 中进行。",
+    "zh-TW": "macOS：震動測試不可用（系統與手把韌體限制）。「震動」頁設定會保留；馬達檢測請在 Windows 或遊戲/Steam 中進行。",
+    "ja": "macOS: 振動テストは利用できません（OSとコントローラーファームウェアの制限）。「振動」タブの設定は保持されます。モーター確認は Windows またはゲーム/Steam で行ってください。",
+    "pol": "macOS: test wibracji niedostępny (ograniczenia systemu i firmware). Ustawienia na karcie Wibracja są zachowane; test silników — w Windows lub w grze/Steam.",
+  },
+  "pressed": {
+    "en": "Pressed:",
+    "ru": "Нажато:",
+    "ko": "눌림:",
+    "zh-CN": "已按下:",
+    "zh-TW": "已按下:",
+    "ja": "押下:",
+    "pol": "Wciśnięte:",
+  },
+  "keyboard": {
+    "en": "Keyboard:",
+    "ru": "Клавиатура:",
+    "ko": "키보드:",
+    "zh-CN": "键盘:",
+    "zh-TW": "鍵盤:",
+    "ja": "キーボード:",
+    "pol": "Klawiatura:",
+  },
+  "mouse": {
+    "en": "Mouse:",
+    "ru": "Мышь:",
+    "ko": "마우스:",
+    "zh-CN": "鼠标:",
+    "zh-TW": "滑鼠:",
+    "ja": "マウス:",
+    "pol": "Mysz:",
+  },
+  "system": {
+    "en": "System:",
+    "ru": "Система:",
+    "ko": "시스템:",
+    "zh-CN": "系统:",
+    "zh-TW": "系統:",
+    "ja": "システム:",
+    "pol": "System:",
+  },
+  "lmb": {
+    "en": "LMB",
+    "ru": "ЛКМ",
+    "ko": "좌클릭",
+    "zh-CN": "左键",
+    "zh-TW": "左鍵",
+    "ja": "左クリック",
+    "pol": "LPM",
+  },
+  "rmb": {
+    "en": "RMB",
+    "ru": "ПКМ",
+    "ko": "우클릭",
+    "zh-CN": "右键",
+    "zh-TW": "右鍵",
+    "ja": "右クリック",
+    "pol": "PPM",
+  },
+  "mmb": {
+    "en": "MMB",
+    "ru": "СКМ",
+    "ko": "휠클릭",
+    "zh-CN": "中键",
+    "zh-TW": "中鍵",
+    "ja": "中クリック",
+    "pol": "ŚPM",
+  },
+  "noSignalShort": {
+    "en": "no signal",
+    "ru": "нет сигнала",
+    "ko": "신호 없음",
+    "zh-CN": "无信号",
+    "zh-TW": "無訊號",
+    "ja": "信号なし",
+    "pol": "brak sygnału",
+  },
+  "collecting": {
+    "en": "collecting data…",
+    "ru": "сбор данных…",
+    "ko": "데이터 수집 중…",
+    "zh-CN": "采集数据中…",
+    "zh-TW": "採集資料中…",
+    "ja": "データ収集中…",
+    "pol": "zbieranie danych…",
+  },
+  "insufficient": {
+    "en": "insufficient data",
+    "ru": "недостаточно данных",
+    "ko": "데이터 부족",
+    "zh-CN": "数据不足",
+    "zh-TW": "資料不足",
+    "ja": "データ不足",
+    "pol": "za mało danych",
+  },
+  "uniqueCont": {
+    "en": " unique (",
+    "ru": " уник. (",
+    "ko": " 고유 (",
+    "zh-CN": " 唯一 (",
+    "zh-TW": " 唯一 (",
+    "ja": " 固有 (",
+    "pol": " unikal. (",
+  },
+  "keepMoving": {
+    "en": "%) — keep moving the stick",
+    "ru": "%) — продолжайте движение стика",
+    "ko": "%) — 스틱을 계속 움직이세요",
+    "zh-CN": "%) — 请继续移动摇杆",
+    "zh-TW": "%) — 請繼續移動搖桿",
+    "ja": "%) — スティックを動かし続けてください",
+    "pol": "%) — kontynuuj ruch sticka",
+  },
+  "uniqueStep": {
+    "en": " unique · step≈",
+    "ru": " уник. · шаг≈",
+    "ko": " 고유 · 단계≈",
+    "zh-CN": " 唯一 · 步进≈",
+    "zh-TW": " 唯一 · 步進≈",
+    "ja": " 固有 · ステップ≈",
+    "pol": " unikal. · krok≈",
+  },
+  "bit": {
+    "en": " bit",
+    "ru": " бит",
+    "ko": "비트",
+    "zh-CN": " 位",
+    "zh-TW": " 位",
+    "ja": " ビット",
+    "pol": " bit",
+  },
+  "continuous": {
+    "en": "% · continuous",
+    "ru": "% · непрерывно",
+    "ko": "% · 연속",
+    "zh-CN": "% · 连续",
+    "zh-TW": "% · 連續",
+    "ja": "% · 連続",
+    "pol": "% · ciągle",
+  },
+  "motorsL": {
+    "en": "Motors: L ",
+    "ru": "Моторы: L ",
+    "ko": "모터: L ",
+    "zh-CN": "马达: L ",
+    "zh-TW": "馬達: L ",
+    "ja": "モーター: L ",
+    "pol": "Silniki: L ",
+  },
+  "sec": {
+    "en": " s",
+    "ru": " с",
+    "ko": " 초",
+    "zh-CN": " 秒",
+    "zh-TW": " 秒",
+    "ja": " 秒",
+    "pol": " s",
+  },
+};
+
+function fdgGetLang() {
+  try {
+    var l = null;
+    try { l = window.parent && window.parent.localStorage && window.parent.localStorage.getItem('flydigi:display-language'); } catch (e) {}
+    if (!l) { try { l = localStorage.getItem('flydigi:display-language'); } catch (e2) {} }
+    if (!l) { try { l = (navigator.language || 'en'); } catch (e3) {} }
+    if (!l) return 'en';
+    if (FDG_TEST_I18N.tab[l]) return l;
+    if (String(l).indexOf('zh') === 0) {
+      var low = String(l).toLowerCase();
+      if (low.indexOf('tw') >= 0 || low.indexOf('hant') >= 0 || low.indexOf('hk') >= 0) return 'zh-TW';
+      return 'zh-CN';
+    }
+    var base = String(l).split('-')[0].toLowerCase();
+    if (base === 'ru') return 'ru';
+    if (base === 'ko') return 'ko';
+    if (base === 'ja') return 'ja';
+    if (base === 'pl' || base === 'pol') return 'pol';
+    return 'en';
+  } catch (e) { return 'en'; }
+}
+function t(key) {
+  var lang = fdgGetLang();
+  var pack = FDG_TEST_I18N[key];
+  if (!pack) return key;
+  return pack[lang] || pack.en || key;
+}
+function applyTestI18n() {
+  try {
+    document.title = t('pageTitle');
+    document.querySelectorAll('[data-i18n]').forEach(function (el) {
+      var key = el.getAttribute('data-i18n');
+      if (!key) return;
+      var val = t(key);
+      if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') el.placeholder = val;
+      else el.textContent = val;
+    });
+    // re-apply dynamic bits that may have been overwritten
+    var ms = document.getElementById('motorStatus');
+    if (ms && (!ms.textContent || /Моторы остановлены|Motors stopped|모터 정지|马达已停止|馬達已停止|モーター停止|Silniki zatrzymane/.test(ms.textContent))) {
+      // leave running status to motor code; only reset if looks like stopped
+      if (!/Motors:|Моторы:|모터:|马达:|馬達:|モーター:|Silniki:/.test(ms.textContent || '')) ms.textContent = t('motorsStopped');
+    }
+  } catch (e) {}
+}
+
+document.addEventListener('DOMContentLoaded', function () { applyTestI18n(); });
+setInterval(applyTestI18n, 1500);
+if (document.readyState !== 'loading') applyTestI18n();
+</script>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <a class="back" href="/" id="backLink"><span data-i18n="back">← Back</span></a>
+    <div class="title"><span data-i18n="heading">Gamepad testing (beta)</span></div>
+  </div>
+
+  <div class="device-bar" id="deviceBar" hidden style="display:none">
+    <div class="device-name"><span class="dot" id="dot"></span><span id="devName"></span></div>
+    <div class="meta" id="devMeta"></div>
+  </div>
+
+  <div class="warn-banner" id="testHint" style="margin:0 0 10px;padding:8px 12px;border-radius:8px;background:rgba(251,191,36,0.12);border:1px solid rgba(251,191,36,0.35);color:#fbbf24;font-size:12px;line-height:1.45"><span data-i18n="hint">If the test is not working, power the controller off and on with the switch on the back (keep this window open).</span></div>
+
+
+  <div class="mode-bar" id="modeBar" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+</div>
+
+  <div id="panelMotors" class="card" style="margin-bottom:12px;padding:10px 12px"><div class="label" style="margin-bottom:6px;font-size:12px;color:#9ca3af" id="motorMacHint"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px">
+      <div>
+        <div class="label"><span data-i18n="motorL">Left motor ·</span> <span id="motorLVal">0</span>%</div>
+        <input type="range" id="motorL" min="0" max="100" value="0" style="width:100%" />
+      </div>
+      <div>
+        <div class="label"><span data-i18n="motorR">Right motor ·</span> <span id="motorRVal">0</span>%</div>
+        <input type="range" id="motorR" min="0" max="100" value="0" style="width:100%" />
+      </div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
+      <button type="button" id="motorBoth50" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#1f2937;color:#e5e7eb;cursor:pointer;font-size:12px" data-i18n="both50">Both 50%</button>
+      <button type="button" id="motorBoth100" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#1f2937;color:#e5e7eb;cursor:pointer;font-size:12px" data-i18n="both100">Both 100%</button>
+      <button type="button" id="motorLeftOnly" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#1f2937;color:#e5e7eb;cursor:pointer;font-size:12px" data-i18n="leftOnly">Left only</button>
+      <button type="button" id="motorRightOnly" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#1f2937;color:#e5e7eb;cursor:pointer;font-size:12px" data-i18n="rightOnly">Right only</button>
+      <button type="button" id="motorPulse" style="padding:5px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.15);background:#1f2937;color:#e5e7eb;cursor:pointer;font-size:12px" data-i18n="pulse">Pulse</button>
+      <span id="motorTimer" style="display:inline-flex;align-items:center;min-width:72px;padding:5px 12px;border-radius:8px;border:1px solid rgba(56,189,248,.35);background:#0c4a6e;color:#e0f2fe;font-size:13px;font-variant-numeric:tabular-nums;font-weight:600">—</span>
+      <span class="label" id="motorStatus" style="margin-left:4px"><span data-i18n="motorsStopped">Motors stopped</span></span>
+    </div>
+  </div>
+
+<div class="main">
+    <section class="card">
+      <div class="row">
+        <span class="label" id="btnSectionLabel"><span data-i18n="buttonsTitleXinput">Buttons (XInput / API)</span></span>
+      </div>
+
+      <div class="triggers">
+        <div class="trig-box">
+          <div class="name">LT</div>
+          <div class="trig-bar"><i id="ltBar"></i></div>
+          <div class="trig-val"><span id="ltVal">0</span>% · raw <span id="ltRaw">0.000</span></div>
+        </div>
+        <div class="trig-box">
+          <div class="name">RT</div>
+          <div class="trig-bar"><i id="rtBar"></i></div>
+          <div class="trig-val"><span id="rtVal">0</span>% · raw <span id="rtRaw">0.000</span></div>
+        </div>
+      </div>
+
+      <div class="pressed-log" id="pressedLog"><span data-i18n="pressButtons">Press buttons…</span></div>
+      <div class="kb-log" id="kbLog"><span data-i18n="mappingsHint">Keyboard / mouse / system mappings will appear here</span></div>
+      <div id="btnGrid" class="btn-grid"></div>
+      <div id="noPad" class="empty" hidden>
+        <span data-i18n="noSignal">No gamepad signal</span>
+        <div class="hint"><span data-i18n="pressAny">Press any button on the controller</span></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row" style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+        <div class="stat"><span class="label"><span data-i18n="apiInput">Input API</span></span><b id="inputSourceLabel">—</b></div>
+        <div class="stat"><span class="label"><span data-i18n="gamepadLabel">Gamepad</span></span><b id="inputSourceMeta">—</b></div>
+      </div>
+
+      <div class="sticks">
+        <div class="stick-wrap">
+          <div class="label"><span data-i18n="leftStick">Left stick (LX/LY)</span></div>
+          <div class="coords" id="lsCoord">0.000, 0.000</div>
+          <canvas class="stick" id="ls" width="220" height="220"></canvas>
+          <div class="scale"><span><span data-i18n="scale">Scale</span></span>
+            <input type="range" id="lsScale" min="1" max="5" step="0.1" value="1" />
+            <span id="lsScaleVal">1</span>
+          </div>
+        </div>
+        <div class="stick-wrap">
+          <div class="label"><span data-i18n="rightStick">Right stick (RX/RY)</span></div>
+          <div class="coords" id="rsCoord">0.000, 0.000</div>
+          <canvas class="stick" id="rs" width="220" height="220"></canvas>
+          <div class="scale"><span>Масштаб</span>
+            <input type="range" id="rsScale" min="1" max="5" step="0.1" value="1" />
+            <span id="rsScaleVal">1</span>
+          </div>
+        </div>
+      </div>
+
+
+    </section>
+  </div>
+</div>
+<script>
+(function () {
+  if (window.parent && window.parent !== window) {
+    const bl = document.getElementById('backLink');
+    if (bl) bl.style.display = 'none';
+  }
+  const $ = (id) => document.getElementById(id);
+
+  /** Pause all heavy Test work when panel closed or window hidden — prevents idle freeze */
+  function isTestActive() {
+    try {
+      if (document.hidden) return false;
+    } catch (e0) {}
+    try {
+      if (window.parent && window.parent !== window) {
+        var panel = window.parent.document.getElementById('fdg-offline-test-panel');
+        if (panel && !panel.classList.contains('is-open')) return false;
+      }
+    } catch (e1) {}
+    return true;
+  }
+
+
+  // Only standard Gamepad mapping indices 0–16.
+  // M1–M4 are omitted: when remapped in firmware they appear as A/B/X/Y etc.,
+  // and Gamepad API cannot show the physical rear button separately.
+  const STANDARD_NAMES = {
+    0: 'A', 1: 'B', 2: 'X', 3: 'Y',
+    4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT',
+    8: 'Select', 9: 'Start',
+    10: 'LS', 11: 'RS',
+    12: '↑', 13: '↓', 14: '←', 15: '→',
+    16: 'Home',
+    17: 'C', 18: 'Z',
+    19: 'M1', 20: 'M2', 21: 'M3', 22: 'M4', 23: 'LM', 24: 'RM'
+  };
+  const MAX_BTN_SHOW = 25;
+
+  const MIN_UNIQUE_FOR_RESULT = 800;
+
+  const btnGrid = $('btnGrid');
+  const cells = new Map();
+  let maxButtonsSeen = 0;
+
+  function ensureButtons(n) {
+    if (n <= maxButtonsSeen) return;
+    for (let i = maxButtonsSeen; i < n; i++) {
+      const el = document.createElement('div');
+      el.className = 'btn-cell';
+      el.dataset.b = String(i);
+      const name = STANDARD_NAMES[i] || ('B' + i);
+      el.innerHTML = '<span>' + name + '</span><span class="idx">#' + i + '</span>';
+      btnGrid.appendChild(el);
+      cells.set(i, el);
+    }
+    maxButtonsSeen = n;
+  }
+  ensureButtons(MAX_BTN_SHOW);
+
+  let circleOn = false;
+  const trailL = [], trailR = [];
+  const TRAIL_MAX = 240;
+
+  const uniq = { lx: new Set(), ly: new Set(), rx: new Set(), ry: new Set() };
+  const minStep = { lx: 1, ly: 1, rx: 1, ry: 1 };
+  const lastAxis = { lx: null, ly: null, rx: null, ry: null };
+
+  // Gamepad API poll measurement (timestamp advances)
+  let lastGpTs = null;
+  let apiTsCount = 0;
+  let apiWindowStart = performance.now();
+  let displayedApiHz = 0;
+
+  // WebHID report rate
+  let hidReportCount = 0;
+  let hidWindowStart = performance.now();
+  let displayedHidHz = 0;
+  let hidListening = false;
+  let hidDeviceLabel = '';
+
+  const recentExtras = [];
+  const EXTRA_TTL_MS = 2500;
+
+  function toggle(el, on) {
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-checked', on ? 'true' : 'false');
+  }
+  /* circle test removed */
+  $('lsScale').oninput = () => { $('lsScaleVal').textContent = $('lsScale').value; };
+  $('rsScale').oninput = () => { $('rsScaleVal').textContent = $('rsScale').value; };
+  /* resetRes removed */
+
+  // NO software deadzone on display — show true center
+  function noteAxis(key, v, rawInt) {
+    /* bitness removed */
+  }
+
+  function estimateBitsFromCount(uniqueCount) {
+    if (uniqueCount < 8) return null;
+    return Math.log2(uniqueCount);
+  }
+
+  function estimateBitsFromStep(step) {
+    if (!(step > 0) || !Number.isFinite(step)) return null;
+    // int16 grid: step=1 → ~16-bit, step=16 → ~12-bit, step=256 → ~8-bit
+    if (step >= 1) {
+      const levels = Math.floor(65535 / step) + 1;
+      return Math.log2(Math.max(2, levels));
+    }
+    return Math.log2(2 / step);
+  }
+
+  function formatBits(bits, uniqueCount, step) {
+    if (uniqueCount < MIN_UNIQUE_FOR_RESULT) {
+      const pct = Math.min(100, Math.round((uniqueCount / MIN_UNIQUE_FOR_RESULT) * 100));
+      return {
+        label: t('collecting'),
+        progress: uniqueCount + ' / ' + MIN_UNIQUE_FOR_RESULT + t('uniqueCont') + pct + t('keepMoving')
+      };
+    }
+    let label;
+    if (bits == null) {
+      return { label: t('insufficient'), progress: '' };
+    }
+    if (bits < 8.5) label = '~' + 8 + t('bit');
+    else if (bits < 9.5) label = '~' + 9 + t('bit');
+    else if (bits < 10.5) label = '~' + 10 + t('bit');
+    else if (bits < 11.5) label = '~' + 11 + t('bit');
+    else if (bits < 12.5) label = '~' + 12 + t('bit');
+    else if (bits < 14.5) label = '~' + 14 + t('bit');
+    else label = '~' + 16 + t('bit');
+    return {
+      label: label + ' · log2≈' + bits.toFixed(1),
+      progress: uniqueCount + t('uniqueStep') + (step < 1 ? step.toExponential(2) : '—')
+    };
+  }
+
+  function updateResLabels() {
+    /* bitness UI removed */
+  }
+
+  function meanCircleError(trail) {
+    const outer = [];
+    for (let i = 0; i < trail.length; i++) {
+      const r = Math.hypot(trail[i][0], trail[i][1]);
+      if (r > 0.55) outer.push(r);
+    }
+    if (outer.length < 12) return { errPct: null, n: outer.length };
+    const sorted = outer.slice().sort(function (a, b) { return a - b; });
+    const med = sorted[Math.floor(sorted.length / 2)];
+    if (med < 1e-6) return { errPct: null, n: outer.length };
+    let sumAbs = 0;
+    for (let i = 0; i < outer.length; i++) sumAbs += Math.abs(outer[i] - med) / med;
+    return { errPct: (sumAbs / outer.length) * 100, n: outer.length };
+  }
+
+  function getStickIsRound(side) {
+    try {
+      var sh = window.__fdgStickShape;
+      try { if (window.parent && window.parent.__fdgStickShape) sh = window.parent.__fdgStickShape; } catch (e1) {}
+      if (sh && side in sh) {
+        var v = sh[side];
+        if (typeof v === 'boolean') return v;
+        if (v === 0 || v === 1) return !!v;
+        if (v === 'circle' || v === 'round') return true;
+        if (v === 'rectangle' || v === 'square' || v === 'rect') return false;
+      }
+    } catch (e0) {}
+    return true; // default circle guide
+  }
+  function applyStickShape(x, y, isRound) {
+    if (!isRound) return { x: x, y: y };
+    var m = Math.hypot(+x || 0, +y || 0);
+    if (m > 1.0001) return { x: x / m, y: y / m };
+    return { x: x, y: y };
+  }
+  function drawStick(canvas, x, y, scale, trail, side) {
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+    const half = Math.min(w, h) / 2 - 14;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle axes only (no static circle/square guides)
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(cx - half, cy); ctx.lineTo(cx + half, cy); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx, cy - half); ctx.lineTo(cx, cy + half); ctx.stroke();
+    // Outer soft frame
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.strokeRect(cx - half, cy - half, half * 2, half * 2);
+
+    function toXY(ax, ay) {
+      let px = cx + ax * scale * half;
+      let py = cy + ay * scale * half;
+      const max = half + 10;
+      if (px < cx - max) px = cx - max;
+      if (px > cx + max) px = cx + max;
+      if (py < cy - max) py = cy - max;
+      if (py > cy + max) py = cy + max;
+      return [px, py];
+    }
+
+    // Trajectory trail (always)
+    if (trail && trail.length > 1) {
+      ctx.strokeStyle = 'rgba(59,130,246,0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      for (let i = 0; i < trail.length; i++) {
+        const p = toXY(trail[i][0], trail[i][1]);
+        if (i === 0) ctx.moveTo(p[0], p[1]); else ctx.lineTo(p[0], p[1]);
+      }
+      ctx.stroke();
+    }
+
+    const p = toXY(x, y);
+    ctx.fillStyle = '#3b82f6';
+    ctx.beginPath(); ctx.arc(p[0], p[1], 6, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function stopVib() {
+    try {
+      const gps = navigator.getGamepads() || [];
+      for (let i = 0; i < gps.length; i++) {
+        const g = gps[i];
+        if (g && g.vibrationActuator && g.vibrationActuator.reset) g.vibrationActuator.reset();
+      }
+    } catch (e) {}
+  }
+
+  function pulseVib(g) {
+    if (!g) return;
+    if (g && g.vibrationActuator) {
+      try {
+        g.vibrationActuator.playEffect('dual-rumble', {
+          startDelay: 0,
+          duration: 120,
+          weakMagnitude: 0.6,
+          strongMagnitude: 1.0
+        });
+      } catch (e) {}
+      return;
+    }
+    // WebHID motor packets via SPA probe (macOS has no vibrationActuator)
+    fetch('/api/hid-vibrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on: true })
+    }).catch(function () {});
+  }
+
+  function stopVibHid() {
+    fetch('/api/hid-vibrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ on: false })
+    }).catch(function () {});
+  }
+
+  // Synthetic pad from SPA HID probe — critical on macOS where Gamepad API is often empty
+  let hidSynth = null;
+  let hidSynthName = '';
+  let hidSynthSeenAt = 0;
+
+  async function pullHidLive() {
+    try {
+      const r = await fetch('/api/hid-live-state', { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!j) return;
+      if (j.ageMs != null && j.ageMs > 5000) return;
+      if (j.device) hidSynthName = j.device;
+      const axes = (j.axes || [0, 0, 0, 0]).map(function (v) {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(-1, Math.min(1, n)) : 0;
+      });
+      while (axes.length < 4) axes.push(0);
+      const btns = [];
+      for (let i = 0; i < 25; i++) btns.push({ pressed: false, value: 0, touched: false });
+      const raw = (Number(j.buttonsRaw) || 0) >>> 0;
+      // Physical HID bits (Space Station macro map + alternates)
+      const BIT_TO_GP = {
+        0:12,1:15,2:13,3:14,4:0,5:1,7:2,8:3,9:9,10:4,11:5,12:6,13:7,14:10,15:11,
+        16:17,17:18,18:19,19:20,20:21,21:22,22:23,23:24,24:16,28:8,
+        6:8, 25:16, 26:8, 27:16, 29:8, 30:16
+      };
+      if (raw) {
+        for (let bit = 0; bit < 32; bit++) {
+          if (!(raw & (1 << bit))) continue;
+          const idx = BIT_TO_GP[bit];
+          if (idx != null) btns[idx] = { pressed: true, value: 1, touched: true };
+        }
+      }
+      // HID: LT/RT digital only — stable, no 0-100 flicker
+      const lt = btns[6].pressed ? 1 : 0;
+      const rt = btns[7].pressed ? 1 : 0;
+      btns[6] = { pressed: lt > 0, value: lt, touched: lt > 0 };
+      btns[7] = { pressed: rt > 0, value: rt, touched: rt > 0 };
+      hidSynth = {
+        id: (hidSynthName || 'Flydigi') + ' · WebHID',
+        index: 0,
+        mapping: 'standard',
+        axes: axes,
+        buttons: btns,
+        timestamp: performance.now(),
+        connected: true,
+        _fromHid: true,
+        _buttonsRaw: raw,
+        _lt: btns[6].value,
+        _rt: btns[7].value
+      };
+      hidSynthSeenAt = performance.now();
+    } catch (e) {}
+  }
+  // Align with display refresh (120/144 Hz monitors)
+  setInterval(function () {
+    if (!isTestActive()) return;
+    try { pullHidLive(); } catch (e) {}
+  }, 200);
+  pullHidLive();
+  // Independent of display refresh — keep HID stream + Gamepad API warm
+  setInterval(function () {
+    try { pullHidLive(); } catch (e) {}
+    try { fetch('/api/hid-live-wanted', { method: 'POST', cache: 'no-store' }).catch(function () {}); } catch (e2) {}
+    try { if (navigator.getGamepads) navigator.getGamepads(); } catch (e3) {}
+  }, 16);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      try { pullHidLive(); } catch (e) {}
+      try { if (navigator.getGamepads) navigator.getGamepads(); } catch (e4) {}
+      lastGpTs = null;
+      apiTsCount = 0;
+      apiWindowStart = performance.now();
+    }
+  });
+  window.addEventListener('focus', function () {
+    try { pullHidLive(); } catch (e) {}
+    try { if (navigator.getGamepads) navigator.getGamepads(); } catch (e5) {}
+  });
+
+  let inputMode = 'api';
+  try { localStorage.setItem('fdg-test-input-mode', 'api'); } catch (e) {}
+
+  let buttonMap = {}; // physical M1 → "A" / "Key F"
+  let lastMapUpdatedAt = 0;
+  let mapSource = 'none';
+
+  /** Full snapshot replace (including empty = all mappings cleared). */
+  function applyButtonMapSnapshot(incoming, source, updatedAt) {
+    if (!incoming || typeof incoming !== 'object') return false;
+    var keys = Object.keys(incoming).filter(function (k) { return k && k.charAt(0) !== '_'; });
+    // Avoid race: empty parent publish must not wipe a freshly loaded map within 1.5s
+    if (keys.length === 0 && Object.keys(buttonMap).length > 0 && source === 'parent') {
+      var now = Date.now();
+      if (now - (lastMapUpdatedAt || 0) < 1500) {
+        if (typeof updateExtraLabels === 'function') updateExtraLabels();
+        return false;
+      }
+    }
+    buttonMap = Object.assign({}, incoming);
+    mapSource = source || mapSource;
+    if (updatedAt && updatedAt > lastMapUpdatedAt) lastMapUpdatedAt = updatedAt;
+    else if (keys.length > 0) lastMapUpdatedAt = Date.now();
+    if (typeof updateExtraLabels === 'function') updateExtraLabels();
+    return true;
+  }
+
+  async function pullButtonMap() {
+    try {
+      // Ask parent SPA to rebuild + publish current mappings (incl. clears)
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'fdg-pull-button-map' }, '*');
+          window.parent.dispatchEvent(new CustomEvent('fdg-refresh-button-map'));
+        }
+      } catch (e) {}
+
+      // Brief yield so parent can rebuild __fdgButtonMap after clear
+      await new Promise(function (r) { setTimeout(r, 40); });
+
+      // 1) Parent live map is authoritative (empty object = user cleared everything)
+      let parentApplied = false;
+      try {
+        if (window.parent && window.parent !== window &&
+            window.parent.__fdgButtonMap && typeof window.parent.__fdgButtonMap === 'object') {
+          applyButtonMapSnapshot(window.parent.__fdgButtonMap, 'parent', Date.now());
+          parentApplied = true;
+        }
+      } catch (e) {}
+
+      // 2) Server snapshot — apply when newer; empty map allowed if updatedAt advanced
+      try {
+        const r = await fetch('/api/button-map?ts=' + Date.now(), { cache: 'no-store' });
+        if (r.ok) {
+          const j = await r.json();
+          if (j && j.map && typeof j.map === 'object') {
+            const at = Number(j.updatedAt) || 0;
+            if (!parentApplied) {
+              if (at >= lastMapUpdatedAt) {
+                applyButtonMapSnapshot(j.map, 'server', at);
+              }
+            } else if (at > lastMapUpdatedAt) {
+              // Server strictly newer than parent read (rare) — still take it
+              applyButtonMapSnapshot(j.map, 'server', at);
+            }
+          }
+        }
+      } catch (e) {}
+
+      // 3) localStorage only if we still have never received any snapshot this session
+      if (mapSource === 'none') {
+        try {
+          const saved = localStorage.getItem('fdg-button-map');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (parsed && typeof parsed === 'object') {
+              applyButtonMapSnapshot(parsed, 'localStorage', 0);
+            }
+          }
+        } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  setInterval(function () { if (isTestActive()) pullButtonMap(); }, 500);
+  (function burstPull() {
+    let n = 0;
+    const id = setInterval(function () {
+      pullButtonMap();
+      n++;
+      if (n >= 40) clearInterval(id);
+    }, 100);
+  })();
+
+  // fdg-visibility-pull: refresh mappings when tab/iframe shown
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) {
+      pullButtonMap().then(function () {
+        if (typeof updateExtraLabels === 'function') updateExtraLabels();
+      }).catch(function () {});
+    }
+  });
+  window.addEventListener('focus', function () {
+    pullButtonMap().then(function () {
+      if (typeof updateExtraLabels === 'function') updateExtraLabels();
+    }).catch(function () {});
+  });
+
+  pullButtonMap();
+  window.addEventListener('message', function (ev) {
+    try {
+      if (!ev.data || !ev.data.type) return;
+      if (ev.data.type === 'fdg-button-map') {
+        if (ev.data.map && typeof ev.data.map === 'object') {
+          applyButtonMapSnapshot(ev.data.map, 'postMessage', Date.now());
+        }
+      } else if (ev.data.type === 'fdg-pull-button-map') {
+        pullButtonMap().then(function () {
+          if (typeof updateExtraLabels === 'function') updateExtraLabels();
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  });
+  // Refresh map when iframe becomes visible (user switched to Test)
+  try {
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) pullButtonMap();
+    });
+    // also when parent shows panel — poll briefly
+    var _burst = 0;
+    setInterval(function () {
+      try {
+        if (window.parent && window.parent !== window) {
+          var p = window.parent.document.getElementById('fdg-offline-test-panel');
+          if (p && p.classList.contains('is-open')) {
+            if (_burst < 5) { pullButtonMap(); _burst++; }
+          } else {
+            _burst = 0;
+          }
+        }
+      } catch (e) {}
+    }, 400);
+  } catch (e) {}
+
+  const PHYS_EXTRA = {
+    17: 'C', 18: 'Z',
+    19: 'M1', 20: 'M2', 21: 'M3', 22: 'M4', 23: 'LM', 24: 'RM',
+    8: 'View', 16: 'Home'
+  };
+  // Map physical name → standard gamepad index if target looks like A/B/X/Y...
+  const TARGET_TO_IDX = {
+    'A': 0, 'B': 1, 'X': 2, 'Y': 3,
+    'LB': 4, 'RB': 5, 'LT': 6, 'RT': 7,
+    'VIEW': 8, 'BACK': 8, 'SELECT': 8, 'SHARE': 8,
+    'MENU': 9, 'START': 9,
+    'LS': 10, 'RS': 11,
+    '↑': 12, 'UP': 12, '↓': 13, 'DOWN': 13, '←': 14, 'LEFT': 14, '→': 15, 'RIGHT': 15,
+    'HOME': 16, 'LOGO': 16, 'GUIDE': 16
+  };
+
+  function resolveTarget(physName) {
+    if (!physName) return '';
+    var aliases = [physName, String(physName).toLowerCase(), String(physName).toUpperCase()];
+    // Apex 6 Pro / Vader 5 Pro: codec ids button_m1…button_m6, M5/M6 = LM/RM
+    var extra = {
+      'M1': ['button_m1', 'm1', '16'],
+      'M2': ['button_m2', 'm2', '17'],
+      'M3': ['button_m3', 'm3', '18'],
+      'M4': ['button_m4', 'm4', '19'],
+      'LM': ['button_m5', 'm5', 'M5', '20'],
+      'RM': ['button_m6', 'm6', 'M6', '21'],
+      'C': ['button_c', '14'],
+      'Z': ['button_z', '15'],
+      'Select': ['View', 'Back', 'button_back', 'button_select', 'button_share'],
+      'View': ['Select', 'Back', 'button_back'],
+      'Start': ['Menu', 'button_start'],
+      'Menu': ['Start', 'button_start'],
+      'Home': ['button_home']
+    };
+    if (extra[physName]) aliases = aliases.concat(extra[physName]);
+    var raw = '';
+    for (var ai = 0; ai < aliases.length; ai++) {
+      var k = aliases[ai];
+      if (buttonMap[k] != null && String(buttonMap[k]).length) { raw = buttonMap[k]; break; }
+    }
+    if (!raw) return '';
+    return String(raw).replace(/^\s+|\s+$/g, '');
+  }
+
+  
+  function motorL() { return Math.max(0, Math.min(1, (+($('motorL') && $('motorL').value || 0)) / 100)); }
+  function motorR() { return Math.max(0, Math.min(1, (+($('motorR') && $('motorR').value || 0)) / 100)); }
+  function updateMotorLabels() {
+    if ($('motorLVal')) $('motorLVal').textContent = Math.round(motorL() * 100);
+    if ($('motorRVal')) $('motorRVal').textContent = Math.round(motorR() * 100);
+  }
+  function applyMotorsOnce() {
+    if (isMacOs()) return;
+    const l = motorL(), r = motorR();
+    // Continuous while any motor level > 0 (sliders) or timed test / pulse
+    const sliding = (l > 0.01 || r > 0.01);
+    const timed = motorsWanted || (performance.now() < motorPulseUntil);
+    const on = sliding || timed;
+    const strong = (performance.now() < motorPulseUntil) ? Math.max(l, 0.8) : l;
+    const weak = (performance.now() < motorPulseUntil) ? Math.max(r, 0.8) : r;
+    // Gamepad API dual-rumble — duration > interval so effect is continuous until Stop
+    try {
+      const gps = navigator.getGamepads() || [];
+      for (let i = 0; i < gps.length; i++) {
+        const g = gps[i];
+        if (!g || !g.vibrationActuator || !g.vibrationActuator.playEffect) continue;
+        if (!on) {
+          try { if (g.vibrationActuator.reset) g.vibrationActuator.reset(); } catch (eR) {}
+          continue;
+        }
+        try {
+          g.vibrationActuator.playEffect('dual-rumble', {
+            startDelay: 0,
+            duration: 800,
+            strongMagnitude: strong,
+            weakMagnitude: weak
+          });
+        } catch (eP) {}
+      }
+    } catch (e) {}
+    // HID path (when no actuator / probe in SPA)
+    fetch('/api/hid-vibrate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        on: on,
+        left: strong > 0.01,
+        right: weak > 0.01,
+        leftStrength: Math.round(strong * 255),
+        rightStrength: Math.round(weak * 255)
+      })
+    }).catch(function () {});
+    if ($('motorStatus')) {
+      $('motorStatus').textContent = on
+        ? (t('motorsL') + Math.round(strong * 100) + '% · R ' + Math.round(weak * 100) + t('continuous'))
+        : t('motorsStopped');
+    }
+  }
+  let motorsWanted = false;
+  const MOTOR_TEST_MS = 5000;
+  let motorTestUntil = 0;
+  let motorTimerId = 0;
+  
+  function formatMotorCountdown(msLeft) {
+    if (msLeft <= 0) return '0.0' + t('sec').trim();
+    return (msLeft / 1000).toFixed(1) + t('sec');
+  }
+
+  function updateMotorTimerUi() {
+    var el = $('motorTimer');
+    if (!el) return;
+    if (!motorsWanted || motorTestUntil <= 0) {
+      el.textContent = '—';
+      el.style.background = '#1f2937';
+      el.style.borderColor = 'rgba(255,255,255,.15)';
+      el.style.color = '#9ca3af';
+      return;
+    }
+    var left = Math.max(0, motorTestUntil - performance.now());
+    el.textContent = formatMotorCountdown(left);
+    el.style.background = '#0c4a6e';
+    el.style.borderColor = 'rgba(56,189,248,.45)';
+    el.style.color = '#e0f2fe';
+  }
+
+  function clearMotorTestTimer() {
+    if (motorTimerId) { try { clearInterval(motorTimerId); } catch (e) {} motorTimerId = 0; }
+    motorTestUntil = 0;
+    updateMotorTimerUi();
+  }
+
+  function beginMotorTest(secondsHint) {
+    motorsWanted = true;
+    motorTestUntil = performance.now() + MOTOR_TEST_MS;
+    updateMotorTimerUi();
+    if (motorTimerId) { try { clearInterval(motorTimerId); } catch (e) {} }
+    motorTimerId = setInterval(function () {
+      var left = motorTestUntil - performance.now();
+      updateMotorTimerUi();
+      if (left <= 0) {
+        motorsWanted = false;
+        motorPulseUntil = 0;
+        clearMotorTestTimer();
+        // Zero sliders and hard-stop at end of 5s test
+        try { $('motorL').value = 0; $('motorR').value = 0; updateMotorLabels(); } catch (e) {}
+        stopMotorLoop(true);
+        killAllVibration();
+        if ($('motorStatus')) $('motorStatus').textContent = t('motorsStopped');
+      } else {
+        // Keep continuous output for the whole timed window
+        applyMotorsOnce();
+      }
+    }, 50);
+    try { if (!motorLoopId) startMotorLoop(); } catch (e) {}
+    applyMotorsOnce();
+  }
+
+  function startMotorLoop() {
+    if (isMacOs()) return;
+    if (motorLoopId) return;
+    updateMotorLabels();
+    applyMotorsOnce();
+    motorLoopId = setInterval(function () {
+      applyMotorsOnce();
+    }, 100);
+  }
+  function killAllVibration() {
+    motorsWanted = false;
+    motorPulseUntil = 0;
+    if (motorLoopId) { try { clearInterval(motorLoopId); } catch (e0) {} motorLoopId = 0; }
+    try {
+      const gps = navigator.getGamepads() || [];
+      for (let i = 0; i < gps.length; i++) {
+        const pad = gps[i];
+        if (!pad || !pad.vibrationActuator) continue;
+        try { if (pad.vibrationActuator.reset) pad.vibrationActuator.reset(); } catch (e1) {}
+        try {
+          if (pad.vibrationActuator.playEffect) {
+            pad.vibrationActuator.playEffect('dual-rumble', {
+              startDelay: 0, duration: 1, strongMagnitude: 0, weakMagnitude: 0
+            });
+          }
+        } catch (e2) {}
+        try { if (pad.vibrationActuator.reset) pad.vibrationActuator.reset(); } catch (e3) {}
+      }
+    } catch (e) {}
+    var offBody = JSON.stringify({ on: false, left: false, right: false, leftStrength: 0, rightStrength: 0 });
+    function postOff() {
+      try {
+        fetch('/api/hid-vibrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: offBody,
+          cache: 'no-store'
+        }).catch(function () {});
+      } catch (e4) {}
+    }
+    postOff();
+    postOff();
+    try { setTimeout(postOff, 20); setTimeout(postOff, 80); setTimeout(postOff, 200); } catch (e5) {}
+  }
+
+  function stopMotorLoop(resetSliders) {
+    motorsWanted = false;
+    motorPulseUntil = 0;
+    if (motorLoopId) { clearInterval(motorLoopId); motorLoopId = 0; }
+    killAllVibration();
+    if (resetSliders) {
+      if ($('motorL')) $('motorL').value = 0;
+      if ($('motorR')) $('motorR').value = 0;
+      try { updateMotorLabels(); } catch (e) {}
+    }
+    if ($('motorStatus')) $('motorStatus').textContent = t('motorsStopped');
+  }
+  function isMacOs() {
+    try {
+      return /Mac|iPhone|iPad/.test(navigator.platform || '') || /Mac OS/.test(navigator.userAgent || '');
+    } catch (e) { return false; }
+  }
+
+  function bindMotorsUi() {
+    try {
+      if (isMacOs()) {
+        var panel = $('panelMotors');
+        if (panel) {
+          panel.style.opacity = '0.85';
+        }
+        if ($('motorMacHint')) {
+          $('motorMacHint').textContent = t('macosVib');
+          $('motorMacHint').style.color = '#fbbf24';
+          $('motorMacHint').style.lineHeight = '1.4';
+        }
+        ['motorL', 'motorR', 'motorBoth50', 'motorBoth100', 'motorLeftOnly', 'motorRightOnly', 'motorPulse', 'motorTimer'].forEach(function (id) {
+          var el = $(id);
+          if (!el) return;
+          el.disabled = true;
+          el.style.pointerEvents = 'none';
+          el.style.opacity = '0.45';
+        });
+        var panel = $('panelMotors');
+        if (panel) {
+          panel.querySelectorAll('button, input').forEach(function (el) {
+            el.disabled = true;
+            el.style.pointerEvents = 'none';
+            el.style.opacity = '0.45';
+          });
+        }
+        // Do not start motor output on macOS
+        try { stopMotorLoop(true); } catch (e0) {}
+        return;
+      }
+    } catch (e) {}
+
+    ['motorL', 'motorR'].forEach(function (id) {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('input', function () {
+        updateMotorLabels();
+        // Slider mode: no fixed interval — vibrate while > 0%
+        if (motorTestUntil > 0) {
+          // Cancel timed button-test when user moves sliders manually
+          clearMotorTestTimer();
+          motorsWanted = false;
+        }
+        if (motorL() > 0.01 || motorR() > 0.01) {
+          try { if (!motorLoopId) startMotorLoop(); } catch (e) {}
+          applyMotorsOnce();
+        } else {
+          motorsWanted = false;
+          motorPulseUntil = 0;
+          stopMotorLoop(false);
+          killAllVibration();
+          if ($('motorStatus')) $('motorStatus').textContent = t('motorsStopped');
+        }
+      });
+    });
+    if ($('motorBoth50')) $('motorBoth50').onclick = function () {
+      $('motorL').value = 50; $('motorR').value = 50; updateMotorLabels();
+      beginMotorTest();
+    };
+    if ($('motorBoth100')) $('motorBoth100').onclick = function () {
+      $('motorL').value = 100; $('motorR').value = 100; updateMotorLabels();
+      beginMotorTest();
+    };
+    if ($('motorLeftOnly')) $('motorLeftOnly').onclick = function () {
+      $('motorL').value = 100; $('motorR').value = 0; updateMotorLabels();
+      beginMotorTest();
+    };
+    if ($('motorRightOnly')) $('motorRightOnly').onclick = function () {
+      $('motorL').value = 0; $('motorR').value = 100; updateMotorLabels();
+      beginMotorTest();
+    };
+    if ($('motorPulse')) $('motorPulse').onclick = function () {
+      $('motorL').value = 100; $('motorR').value = 100; updateMotorLabels();
+      // 0.5s pulse with countdown
+      motorsWanted = true;
+      motorTestUntil = performance.now() + 500;
+      updateMotorTimerUi();
+      if (motorTimerId) { try { clearInterval(motorTimerId); } catch (e) {} }
+      motorTimerId = setInterval(function () {
+        updateMotorTimerUi();
+        if (performance.now() >= motorTestUntil) {
+          motorsWanted = false;
+          motorPulseUntil = 0;
+          clearMotorTestTimer();
+          stopMotorLoop(true);
+          killAllVibration();
+          if ($('motorStatus')) $('motorStatus').textContent = t('motorsStopped');
+        }
+      }, 50);
+      try { if (!motorLoopId) startMotorLoop(); } catch (e) {}
+      applyMotorsOnce();
+    };
+    
+  }
+
+  // —— Gyro panel ——
+  const gyroCells = new Map();
+  function ensureGyroButtons() {
+    const grid = $('gyroBtnGrid');
+    if (!grid || grid.childElementCount > 0) return;
+    for (let i = 0; i < 16; i++) {
+      const el = document.createElement('div');
+      el.className = 'btn-cell';
+      el.dataset.b = String(i);
+      el.innerHTML = '<span>' + (STANDARD_NAMES[i] || ('B' + i)) + '</span><span class="idx">#' + i + '</span>';
+      grid.appendChild(el);
+      gyroCells.set(i, el);
+    }
+  }
+  function updateGyroPanel(g) {
+    if (inputMode !== 'gyro' || !g) return;
+    ensureGyroButtons();
+    const ax = g.axes || [];
+    const fmt = (v) => (Number(v) || 0).toFixed(3);
+    if ($('gyroAxesMain')) {
+      $('gyroAxesMain').textContent =
+        'LX ' + fmt(ax[0]) + '  LY ' + fmt(ax[1]) + '\n' +
+        'RX ' + fmt(ax[2]) + '  RY ' + fmt(ax[3]);
+    }
+    if ($('gyroAxesExtra')) {
+      if (ax.length <= 4) {
+        $('gyroAxesExtra').textContent = t('noExtraAxes');
+      } else {
+        let s = '';
+        for (let i = 4; i < Math.min(ax.length, 12); i++) s += 'A' + i + ' ' + fmt(ax[i]) + ((i % 2) ? '\n' : '  ');
+        $('gyroAxesExtra').textContent = s;
+      }
+    }
+    const pressed = [];
+    for (let i = 0; i < 16; i++) {
+      const b = g.buttons[i];
+      const on = !!(b && (b.pressed || b.value > 0.15));
+      const el = gyroCells.get(i);
+      if (el) el.classList.toggle('on', on);
+      if (on) pressed.push(STANDARD_NAMES[i] || ('B' + i));
+    }
+    if ($('gyroPressedLog')) {
+      $('gyroPressedLog').textContent = pressed.length
+        ? (t('pressed') + ' ' + pressed.join(', '))
+        : t('tilt');
+    }
+  }
+
+
+  function setInputMode(mode) {
+    // Only API (mappings) mode remains on this tab
+    inputMode = 'api';
+    try { localStorage.setItem('fdg-test-input-mode', 'api'); } catch (e) {}
+    if ($('btnSectionLabel')) {
+      $('btnSectionLabel').textContent = t('buttonsTitle');
+    }
+    if ($('panelMotors')) $('panelMotors').style.display = '';
+    try { startMotorLoop(); } catch (e) {}
+    try { pullButtonMap(); } catch (e) {}
+    try { ensureButtons(MAX_BTN_SHOW); } catch (e) {}
+    document.querySelectorAll('.btn-cell').forEach(function (el) {
+      el.style.display = '';
+    });
+    updateExtraLabels();
+  }
+
+  function updateExtraLabels() {
+    document.querySelectorAll('.btn-cell').forEach(function (el) {
+      const i = Number(el.dataset.b);
+      const span = el.querySelector('span:not(.idx)');
+      if (!span) return;
+      // LT/RT labels (with %) are owned by the paint loop
+      if (i === 6 || i === 7) return;
+      const phys = PHYS_EXTRA[i] || STANDARD_NAMES[i] || ('B' + i);
+      // Always show mapping labels when we know them (hid = physical name only if no map)
+      if (inputMode === 'hid') {
+        var ht = resolveTarget(phys);
+        span.textContent = ht ? (phys + ' → ' + ht) : phys;
+        return;
+      }
+      // API / XInput: show mappings
+      // API mode: show only real non-identity mappings
+      var useTgt = resolveTarget(phys);
+      if (phys === 'LM') useTgt = useTgt || resolveTarget('M5');
+      if (phys === 'RM') useTgt = useTgt || resolveTarget('M6');
+      if (phys === 'Select') useTgt = useTgt || resolveTarget('View');
+      if (phys === 'Start') useTgt = useTgt || resolveTarget('Menu');
+      if (useTgt) {
+        var a = phys.toLowerCase();
+        var b = String(useTgt).toLowerCase().replace(/^button_/, '');
+        var same = (a === b) ||
+          ((a === 'select' || a === 'view') && (b === 'select' || b === 'view' || b === 'back')) ||
+          ((a === 'start' || a === 'menu') && (b === 'start' || b === 'menu'));
+        if (same) useTgt = '';
+      }
+      span.textContent = useTgt ? (phys + ' → ' + useTgt) : phys;
+    });
+  }
+
+  function bindModeToggle() {
+    const sel = $('inputModeSelect');
+    if (sel) {
+      sel.value = inputMode;
+      sel.addEventListener('change', function () {
+        setInputMode(sel.value);
+      });
+    }
+    setInputMode(inputMode);
+    try { bindMotorsUi(); } catch (e) {}
+  }
+  bindModeToggle();
+
+  function pickGamepad() {
+    const gps = navigator.getGamepads ? navigator.getGamepads() : [];
+    let apiPad = null;
+    for (let i = 0; i < gps.length; i++) {
+      if (gps[i] && (!apiPad || gps[i].timestamp >= apiPad.timestamp)) apiPad = gps[i];
+    }
+
+    if (inputMode === 'xinput') {
+      // Prefer real Gamepad API (Windows XInput). On macOS API is often empty → HID fallback, standard layout only.
+      if (apiPad && apiPad.buttons && apiPad.buttons.length >= 8) {
+        const buttons = Array.from({ length: Math.max(apiPad.buttons.length, 25) }, function (_, i) {
+          const b = apiPad.buttons[i];
+          return { pressed: !!(b && (b.pressed || b.value > 0.05)), value: b ? b.value : 0, touched: !!(b && b.pressed) };
+        });
+        if (hidSynth && performance.now() - hidSynthSeenAt < 8000) {
+          try { applyMappingOverlay(buttons, hidSynth); } catch (e) {}
+        }
+        return {
+          id: (apiPad.id || 'Controller') + ' · XInput',
+          index: apiPad.index,
+          connected: apiPad.connected,
+          mapping: apiPad.mapping || 'standard',
+          axes: [apiPad.axes[0]||0, apiPad.axes[1]||0, apiPad.axes[2]||0, apiPad.axes[3]||0],
+          buttons: buttons,
+          timestamp: apiPad.timestamp,
+          vibrationActuator: apiPad.vibrationActuator,
+          _mode: 'xinput',
+          _fromHid: false
+        };
+      }
+      // macOS / no Gamepad API: HID as X360 view + mapping overlay (M1→A+B+X lights A,B,X)
+      if (hidSynth && performance.now() - hidSynthSeenAt < 8000) {
+        const buttons = [];
+        for (let i = 0; i < 25; i++) {
+          const h = hidSynth.buttons[i];
+          // Standard face/dpad only as physical base; extras applied via overlay
+          const usePhys = i < 16 && !(i === 6 || i === 7);
+          const on = !!(usePhys && h && h.pressed);
+          buttons.push({ pressed: on, value: on ? 1 : 0, touched: on });
+        }
+        // Digital triggers from HID
+        if (hidSynth.buttons[6] && hidSynth.buttons[6].pressed)
+          buttons[6] = { pressed: true, value: 1, touched: true };
+        if (hidSynth.buttons[7] && hidSynth.buttons[7].pressed)
+          buttons[7] = { pressed: true, value: 1, touched: true };
+        try { applyMappingOverlay(buttons, hidSynth); } catch (e) {}
+        return {
+          id: (hidSynth.id || 'Flydigi') + ' · X360/HID',
+          index: 0,
+          mapping: 'standard',
+          axes: hidSynth.axes || [0, 0, 0, 0],
+          buttons: buttons,
+          timestamp: performance.now(),
+          connected: true,
+          vibrationActuator: null,
+          _mode: 'xinput',
+          _fromHid: true,
+          _x360HidFallback: true
+        };
+      }
+      return null;
+    }
+    if (inputMode === 'api') {
+      // Prefer real Gamepad API for analog triggers + vibrationActuator
+      if (apiPad && ((apiPad.buttons && apiPad.buttons.length >= 4) || (apiPad.axes && apiPad.axes.length >= 2))) {
+        return decorateApiPad(apiPad);
+      }
+      // No API on macOS: build virtual pad from HID physical bits + mapping overlay
+      if (hidSynth && performance.now() - hidSynthSeenAt < 8000) {
+        return buildApiViewFromHid(hidSynth);
+      }
+      return null;
+    }
+
+    // HID mode — pure physical
+    if (hidSynth && performance.now() - hidSynthSeenAt < 8000) return hidSynth;
+    return null;
+  }
+
+  function decorateApiPad(api) {
+    const buttons = [];
+    for (let i = 0; i < Math.max(api.buttons.length, 25); i++) {
+      const b = api.buttons[i];
+      if (b) buttons.push({ pressed: !!(b.pressed || b.value > 0.05), value: b.value, touched: !!(b.touched || b.pressed) });
+      else buttons.push({ pressed: false, value: 0, touched: false });
+    }
+    // Overlay HID extras → mapped targets onto standard indices
+    if (hidSynth && performance.now() - hidSynthSeenAt < 8000) {
+      applyMappingOverlay(buttons, hidSynth);
+    }
+    // Always apply mapping from physical extras seen on this pad (USB/2.4G, Win/macOS)
+    try { applyMappingOverlaySelf(buttons); } catch (e) {}
+    return {
+      id: api.id,
+      index: api.index,
+      mapping: api.mapping || 'standard',
+      axes: api.axes,
+      buttons: buttons,
+      timestamp: api.timestamp,
+      connected: true,
+      vibrationActuator: api.vibrationActuator || null,
+      _fromHid: false,
+      _mode: 'api'
+    };
+  }
+
+  function buildApiViewFromHid(hid) {
+    const buttons = [];
+    for (let i = 0; i < 25; i++) buttons.push({ pressed: false, value: 0, touched: false });
+    // Copy standard face/dpad/stick-click from HID physical (same bits)
+    for (let i = 0; i < 17; i++) {
+      if (i === 6 || i === 7) continue; // triggers: leave 0 without API analog — avoid fake digital flicker as "analog"
+      const h = hid.buttons[i];
+      if (h && h.pressed) buttons[i] = { pressed: true, value: 1, touched: true };
+    }
+    applyMappingOverlay(buttons, hid);
+    try { applyMappingOverlaySelf(buttons); } catch (e) {}
+    // In API mode without Gamepad API, show digital triggers clearly as 0 or 1 but labeled digital in meta
+    if (hid.buttons[6] && hid.buttons[6].pressed) buttons[6] = { pressed: true, value: 1, touched: true };
+    if (hid.buttons[7] && hid.buttons[7].pressed) buttons[7] = { pressed: true, value: 1, touched: true };
+    return {
+      id: (hid.id || 'Flydigi') + ' · API-view',
+      index: 0,
+      mapping: 'standard',
+      axes: hid.axes,
+      buttons: buttons,
+      timestamp: performance.now(),
+      connected: true,
+      vibrationActuator: null,
+      _fromHid: true,
+      _mode: 'api',
+      _noGamepadApi: true,
+      _buttonsRaw: hid._buttonsRaw || 0
+    };
+  }
+
+  function targetToIndex(tgt) {
+    if (!tgt) return null;
+    const list = targetsToIndices(tgt);
+    return list.length ? list[0] : null;
+  }
+
+  /** Parse single target token → standard button index (0–16). */
+  function targetTokenToIndex(tok) {
+    if (!tok) return null;
+    const t = String(tok).trim();
+    if (!t) return null;
+    const u = t.toUpperCase();
+    // Prefer exact short names first so "A" in "A+B" does not need whole-string match
+    if (TARGET_TO_IDX[u] != null) return TARGET_TO_IDX[u];
+    const pairs = [
+      [/^A$|BUTTON[\s_]*A|button_a|btn_a/i, 0],
+      [/^B$|BUTTON[\s_]*B|button_b|btn_b/i, 1],
+      [/^X$|BUTTON[\s_]*X|button_x|btn_x/i, 2],
+      [/^Y$|BUTTON[\s_]*Y|button_y|btn_y/i, 3],
+      [/^LB$|^L1$|button_lb/i, 4],
+      [/^RB$|^R1$|button_rb/i, 5],
+      [/^LT$|^L2$|button_lt/i, 6],
+      [/^RT$|^R2$|button_rt/i, 7],
+      [/^VIEW$|^BACK$|^SELECT$|^SHARE$|button_back/i, 8],
+      [/^MENU$|^START$|button_start/i, 9],
+      [/^LS$|^L3$|button_ls/i, 10],
+      [/^RS$|^R3$|button_rs/i, 11],
+      [/^UP$|ВВЕРХ|dpad_up/i, 12],
+      [/^DOWN$|ВНИЗ|dpad_down/i, 13],
+      [/^LEFT$|ВЛЕВО|dpad_left/i, 14],
+      [/^RIGHT$|ВПРАВО|dpad_right/i, 15],
+      [/^HOME$|^LOGO$|^GUIDE$|button_home/i, 16]
+    ];
+    for (let i = 0; i < pairs.length; i++) {
+      if (pairs[i][0].test(t) || pairs[i][0].test(u)) return pairs[i][1];
+    }
+    return null;
+  }
+
+  /** Split combo targets like "A+B+Y+X" / "A, B, X" into all indices. */
+  function targetsToIndices(tgt) {
+    if (!tgt) return [];
+    const raw = String(tgt).trim();
+    if (!raw) return [];
+    let parts = raw.split(/\s*[+,|/]\s*|\s+и\s+/i).map(function (s) {
+      return String(s).trim();
+    }).filter(Boolean);
+    if (!parts.length) parts = [raw];
+    const out = [];
+    const seen = {};
+    for (let i = 0; i < parts.length; i++) {
+      const idx = targetTokenToIndex(parts[i]);
+      if (idx != null && !seen[idx]) {
+        seen[idx] = 1;
+        out.push(idx);
+      }
+    }
+    if (!out.length) {
+      const one = targetTokenToIndex(raw);
+      if (one != null) out.push(one);
+    }
+    return out;
+  }
+
+  function applyMappingOverlay(buttons, hid) {
+    Object.keys(PHYS_EXTRA).forEach(function (idxStr) {
+      const idx = Number(idxStr);
+      const phys = PHYS_EXTRA[idx];
+      const srcBtns = (hid && hid.buttons) ? hid.buttons : buttons;
+      const h = srcBtns[idx];
+      if (!h || !h.pressed) return;
+      const tgt = resolveTarget(phys);
+      buttons[idx] = { pressed: true, value: 1, touched: true };
+      if (!tgt) return;
+      const foundList = targetsToIndices(tgt);
+      for (let j = 0; j < foundList.length; j++) {
+        const found = foundList[j];
+        if (found >= 0 && found < buttons.length) {
+          buttons[found] = { pressed: true, value: 1, touched: true };
+        }
+      }
+    });
+  }
+
+  /** Same overlay using only the current buttons array (Gamepad API path without HID). */
+  function applyMappingOverlaySelf(buttons) {
+    applyMappingOverlay(buttons, { buttons: buttons });
+  }
+
+
+  function pushExtra(label) {
+    const now = performance.now();
+    const last = recentExtras[recentExtras.length - 1];
+    if (last && last.label === label && now - last.t < 80) {
+      last.t = now;
+      return;
+    }
+    recentExtras.push({ label: label, t: now });
+    if (recentExtras.length > 12) recentExtras.shift();
+  }
+
+  const KEY_LABELS = {
+    'AudioVolumeUp': 'Volume+',
+    'AudioVolumeDown': 'Volume−',
+    'AudioVolumeMute': 'Mute',
+    'MediaPlayPause': 'Play/Pause',
+    'MediaTrackNext': 'Next',
+    'MediaTrackPrevious': 'Prev'
+  };
+
+  window.addEventListener('keydown', function (e) {
+    if (e.repeat) return;
+    let name = KEY_LABELS[e.code] || KEY_LABELS[e.key] || e.code || e.key;
+    if (e.key && e.key.length === 1) name = e.key.toUpperCase();
+    else if (e.key && e.key !== 'Unidentified') name = e.key;
+    pushExtra(t('keyboard') + ' ' + name);
+  }, true);
+
+  window.addEventListener('mousedown', function (e) {
+    const names = [t('lmb'), t('mmb'), t('rmb'), 'Mouse4', 'Mouse5'];
+    pushExtra(t('mouse') + ' ' + (names[e.button] || ('Mouse' + e.button)));
+  }, true);
+
+  window.addEventListener('keyup', function (e) {
+    if (KEY_LABELS[e.code] || KEY_LABELS[e.key]) {
+      pushExtra(t('system') + ' ' + (KEY_LABELS[e.code] || KEY_LABELS[e.key]));
+    }
+  }, true);
+
+  function refreshKbLog() {
+    const now = performance.now();
+    while (recentExtras.length && now - recentExtras[0].t > EXTRA_TTL_MS) recentExtras.shift();
+    if (!recentExtras.length) {
+      $('kbLog').textContent = t('mappingsHint');
+      return;
+    }
+    $('kbLog').textContent = recentExtras.slice(-6).map(function (x) { return x.label; }).join(' · ');
+  }
+
+  let sharedHidHz = 0;
+  let sharedHidMeta = '';
+  let sharedHidFresh = false;
+
+  async function pullSharedHidRate() {
+    try {
+      const r = await fetch('/api/hid-report-rate', { cache: 'no-store' });
+      if (!r.ok) return;
+      const j = await r.json();
+      if (j && typeof j.hz === 'number' && j.hz > 0) {
+        sharedHidHz = j.hz;
+        sharedHidFresh = !!j.fresh;
+        sharedHidMeta = (j.device ? j.device + ' · ' : '') + (j.source || 'hid');
+        if (j.hzArrival) sharedHidMeta += ' · arrival ' + j.hzArrival + 'Hz';
+        if (j.hzCount) sharedHidMeta += ' · count ' + j.hzCount + 'Hz';
+        if (j.samples != null) sharedHidMeta += ' · n=' + j.samples;
+        if (j.ageMs != null) sharedHidMeta += ' · ' + Math.round(j.ageMs / 100) / 10 + 's ago';
+      }
+    } catch (e) {}
+  }
+  setInterval(function () { if (isTestActive()) pullSharedHidRate(); }, 500);
+  pullSharedHidRate();
+
+  function updatePollDisplay(now) {
+    const gpad = typeof pickGamepad === 'function' ? pickGamepad() : null;
+    const labelEl = $('inputSourceLabel');
+    const metaEl = $('inputSourceMeta');
+    if (!labelEl) return;
+
+    let apiName = '—';
+    if (gpad) {
+      if (gpad._fromHid || (gpad.id && String(gpad.id).indexOf('WebHID') >= 0)) {
+        apiName = 'WebHID';
+      } else if (gpad._mode === 'xinput') {
+        apiName = 'Gamepad API (XInput)';
+      } else if (gpad._mode === 'hid') {
+        apiName = 'HID';
+      } else if (gpad.mapping === 'standard' || (gpad.buttons && gpad.buttons.length)) {
+        apiName = 'Gamepad API';
+      } else {
+        apiName = 'Gamepad';
+      }
+    } else {
+      apiName = t('noSignalShort');
+    }
+    labelEl.textContent = apiName;
+
+    // Clean product name only (Flydigi APEX 6, etc.)
+    let model = '—';
+    if (gpad && gpad.id) {
+      model = String(gpad.id)
+        .replace(/\s*·\s*(XInput|X360\/HID|WebHID).*$/i, '')
+        .replace(/\s*\(.*?\)\s*$/g, '')
+        .replace(/\s+Vendor:.*$/i, '')
+        .trim();
+    }
+    if ((!model || model === '—') && typeof hidSynthName === 'string' && hidSynthName) {
+      model = hidSynthName.trim();
+    }
+    if (metaEl) metaEl.textContent = model || '—';
+  }
+
+
+  function pollOnce() {
+    if (!isTestActive()) return;
+    const g = pickGamepad();
+    if (!g) return;
+
+    if (typeof g.timestamp === 'number') {
+      if (lastGpTs != null && g.timestamp > lastGpTs) {
+        apiTsCount++;
+      }
+      lastGpTs = g.timestamp;
+    }
+
+    if (g.axes && g.axes.length) {
+      var ra = g._rawAxes || null;
+      noteAxis('lx', g.axes[0] || 0, ra ? ra[0] : null);
+      noteAxis('ly', g.axes[1] || 0, ra ? ra[1] : null);
+      noteAxis('rx', g.axes[2] || 0, ra ? ra[2] : null);
+      noteAxis('ry', g.axes[3] || 0, ra ? ra[3] : null);
+    }
+  }
+
+  // High-frequency poll independent of display refresh
+  let pollIntervalId = 0;
+  function startPollInterval() {
+    if (pollIntervalId) return;
+    pollIntervalId = setInterval(pollOnce, 8);
+  }
+  function stopPollInterval() {
+    if (pollIntervalId) { clearInterval(pollIntervalId); pollIntervalId = 0; }
+  }
+  startPollInterval();
+
+  let uiLast = performance.now();
+
+  var _rafPending = false;
+  function scheduleFrame() {
+    if (_rafPending) return;
+    _rafPending = true;
+    requestAnimationFrame(function (t) {
+      _rafPending = false;
+      frame(t);
+    });
+  }
+  function frame(now) {
+    if (!isTestActive()) {
+      // Fully pause animation loop while Test tab closed — reduces GPU load / blank-screen crashes
+      return;
+    }
+    if (now - uiLast >= 1000) {
+      uiLast = now;
+      updatePollDisplay(now);
+      updateResLabels();
+    }
+
+    pollOnce();
+    updatePollDisplay(now);
+
+    const g = pickGamepad();
+    refreshKbLog();
+
+    if (!g) {
+      /* device header hidden */
+      $('noPad').hidden = false;
+      btnGrid.style.display = 'none';
+      drawStick($('ls'), 0, 0, +$('lsScale').value, trailL, 'left');
+      drawStick($('rs'), 0, 0, +$('rsScale').value, trailR, 'right');
+      scheduleFrame();
+      return;
+    }
+
+    $('noPad').hidden = true;
+    btnGrid.style.display = '';
+
+    ensureButtons(Math.min(MAX_BTN_SHOW, Math.max(g.buttons.length, 25)));
+    document.querySelectorAll('.btn-cell').forEach(function (el) {
+      const i = Number(el.dataset.b);
+      if (inputMode === 'xinput') el.style.display = (i <= 15) ? '' : 'none';
+      else el.style.display = '';
+    });
+    updateExtraLabels();
+
+    const pressedNames = [];
+    for (let i = 0; i < g.buttons.length; i++) {
+      const b = g.buttons[i];
+      const el = cells.get(i);
+      if (!el) continue;
+      const val = b ? b.value : 0;
+      const pressed = b && (b.pressed || val > 0.15);
+      el.classList.toggle('on', !!pressed);
+      if (i === 6 || i === 7) {
+        var phys67 = PHYS_EXTRA[i] || STANDARD_NAMES[i] || ('B' + i);
+        var map67 = '';
+        try { map67 = resolveTarget(phys67) || ''; } catch (e) {}
+        var base67 = map67 ? (phys67 + ' → ' + map67) : phys67;
+        el.querySelector('span').textContent = base67 + ' ' + Math.round(val * 100) + '%';
+      }
+      if (pressed) {
+        var pn = PHYS_EXTRA[i] || STANDARD_NAMES[i] || ('B' + i);
+        var pt = '';
+        try { pt = resolveTarget(pn) || ''; } catch (e) {}
+        pressedNames.push(pt ? (pn + '→' + pt) : pn);
+      }
+    }
+    try { if (typeof updateExtraLabels === 'function') updateExtraLabels(); } catch (e) {}
+    $('pressedLog').textContent = pressedNames.length
+      ? (t('pressed') + ' ' + pressedNames.join(', '))
+      : t('pressButtons');
+
+    const lt = g.buttons[6] ? g.buttons[6].value : 0;
+    const rt = g.buttons[7] ? g.buttons[7].value : 0;
+    $('ltBar').style.width = (lt * 100).toFixed(1) + '%';
+    $('rtBar').style.width = (rt * 100).toFixed(1) + '%';
+    if (inputMode === 'xinput') {
+      // XInput Test style: trigger byte 0..255
+      const toU8 = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+      $('ltVal').textContent = toU8(lt);
+      $('rtVal').textContent = toU8(rt);
+      $('ltRaw').textContent = '0–255';
+      $('rtRaw').textContent = '0–255';
+      // show percent on bar still
+    } else {
+      $('ltVal').textContent = Math.round(lt * 100);
+      $('rtVal').textContent = Math.round(rt * 100);
+      $('ltRaw').textContent = lt.toFixed(3);
+      $('rtRaw').textContent = rt.toFixed(3);
+    }
+
+    // RAW axes — no software deadzone
+    // RAW axes from Gamepad API / HID — no software circle clamp (diagnostic accuracy)
+    let lx = g.axes[0] || 0, ly = g.axes[1] || 0;
+    let rx = g.axes[2] || 0, ry = g.axes[3] || 0;
+
+    if (inputMode === 'xinput') {
+      // XInput Test style: signed int16 stick axes
+      const toI16 = (v) => Math.max(-32768, Math.min(32767, Math.round(v * 32767)));
+      $('lsCoord').textContent = toI16(lx) + ', ' + toI16(ly) + '  (int16)';
+      $('rsCoord').textContent = toI16(rx) + ', ' + toI16(ry) + '  (int16)';
+    } else {
+      $('lsCoord').textContent = lx.toFixed(3) + ', ' + ly.toFixed(3);
+      $('rsCoord').textContent = rx.toFixed(3) + ', ' + ry.toFixed(3);
+    }
+
+    // Always record trajectory for stick plots
+    {
+      trailL.push([lx, ly]);
+      trailR.push([rx, ry]);
+      if (trailL.length > TRAIL_MAX) trailL.shift();
+      if (trailR.length > TRAIL_MAX) trailR.shift();
+      const eL = meanCircleError(trailL);
+      const eR = meanCircleError(trailR);
+      if ($('circPtsL')) $('circPtsL').textContent = String(eL.n);
+      if ($('circPtsR')) $('circPtsR').textContent = String(eR.n);
+      if ($('circErrL')) $('circErrL').textContent = eL.errPct != null ? eL.errPct.toFixed(2) : '—';
+      if ($('circErrR')) $('circErrR').textContent = eR.errPct != null ? eR.errPct.toFixed(2) : '—';
+    }
+
+    drawStick($('ls'), lx, ly, +$('lsScale').value, trailL, 'left');
+    drawStick($('rs'), rx, ry, +$('rsScale').value, trailR, 'right');
+
+
+    scheduleFrame();
+  }
+
+  
+  window.addEventListener('message', function (ev) {
+    try {
+      if (!ev || !ev.data || ev.data.type !== 'fdg-stick-shape') return;
+      window.__fdgStickShape = ev.data.shape || ev.data.detail || {};
+    } catch (e) {}
+  });
+
+  function tryStartHidRate() {
+    try { fetch('/api/hid-live-wanted', { method: 'POST', cache: 'no-store' }).catch(function () {}); } catch (_e) {}
+  }
+
+  window.addEventListener('gamepadconnected', function (e) {
+    /* device header hidden */
+    lastGpTs = null;
+    apiTsCount = 0;
+    apiWindowStart = performance.now();
+    tryStartHidRate();
+  });
+  window.addEventListener('gamepaddisconnected', function () {
+    stopVib();
+    lastGpTs = null;
+    displayedApiHz = 0;
+    try { pullHidLive(); } catch (e) {}
+  });
+
+  window.addEventListener('beforeunload', function () {
+    clearInterval(pollIntervalId);
+    stopVib();
+  });
+
+
+  setInterval(function () {
+    if (!isTestActive()) return;
+    try {
+      if (window.parent && window.parent.__fdgStickShape) {
+        window.__fdgStickShape = window.parent.__fdgStickShape;
+      }
+    } catch (e) {}
+  }, 500);
+  scheduleFrame();
+  setInterval(function () {
+    if (isTestActive()) {
+      startPollInterval();
+      scheduleFrame();
+    } else {
+      stopPollInterval();
+      try { trailL.length = 0; trailR.length = 0; } catch (_t) {}
+    }
+  }, 1000);
+})();
+</script>
+
+
+
+</body>
+</html>

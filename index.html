@@ -1,0 +1,1481 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head><script>
+window.__fdgBootLog=[];
+function __fdgLog(m){try{window.__fdgBootLog.push(String(m));console.error('[fdg-boot]',m);}catch(x){}}
+window.addEventListener('error',function(e){__fdgLog('ERR '+e.message+' @ '+(e.filename||'')+':'+e.lineno+'\n'+(e.error&&e.error.stack||''));});
+window.addEventListener('unhandledrejection',function(e){__fdgLog('REJ '+(e.reason&&(e.reason.stack||e.reason.message||e.reason)));});
+</script>
+
+<script>
+(function () {
+  try {
+    var Orig = window.WebSocket;
+    if (!Orig) return;
+    var failCount = 0;
+    var blockedUntil = 0;
+    function isEngineStatus(url) {
+      var u = String(url || '');
+      return u.indexOf('status/stream') !== -1 && (u.indexOf('/api/engine') !== -1 || u.indexOf(':18758') !== -1 || u.indexOf(':18756') !== -1);
+    }
+    function FakeSocket() {
+      this.readyState = 3;
+      this.bufferedAmount = 0;
+      this.extensions = '';
+      this.protocol = '';
+      this.url = '';
+      this.close = function () {};
+      this.send = function () {};
+      this.addEventListener = function () {};
+      this.removeEventListener = function () {};
+      this.dispatchEvent = function () { return false; };
+    }
+    Object.defineProperty(FakeSocket.prototype, 'onopen', { set: function () {}, get: function () { return null; } });
+    Object.defineProperty(FakeSocket.prototype, 'onmessage', { set: function () {}, get: function () { return null; } });
+    Object.defineProperty(FakeSocket.prototype, 'onerror', {
+      set: function (fn) { setTimeout(function () { try { fn && fn(new Event('error')); } catch (e) {} }, 0); },
+      get: function () { return null; }
+    });
+    Object.defineProperty(FakeSocket.prototype, 'onclose', {
+      set: function (fn) { setTimeout(function () { try { fn && fn({ code: 1006, reason: 'engine-offline-throttle' }); } catch (e) {} }, 0); },
+      get: function () { return null; }
+    });
+    function Wrapped(url, protocols) {
+      if (isEngineStatus(url) && Date.now() < blockedUntil) {
+        return new FakeSocket();
+      }
+      var ws = (protocols !== undefined) ? new Orig(url, protocols) : new Orig(url);
+      if (isEngineStatus(url)) {
+        ws.addEventListener('open', function () { failCount = 0; blockedUntil = 0; });
+        ws.addEventListener('error', function () {
+          failCount += 1;
+          if (failCount >= 2) blockedUntil = Date.now() + 45000;
+        });
+      }
+      return ws;
+    }
+    Wrapped.prototype = Orig.prototype;
+    Wrapped.CONNECTING = 0; Wrapped.OPEN = 1; Wrapped.CLOSING = 2; Wrapped.CLOSED = 3;
+    window.WebSocket = Wrapped;
+  } catch (e) {}
+})();
+</script>
+
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="icon" href="/favicon.ico">
+    <title>Flydigi Space Station Offline</title>
+  <script>try{localStorage.setItem('flydigi:display-language','ru')}catch(e){}</script>
+<script type="module" crossorigin src="/assets/index-BUzbzKJx.js"></script>
+<link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-BCiCTKAo.js">
+<link rel="modulepreload" crossorigin href="/assets/chevron-right-B1KA4MWz.js">
+<link rel="modulepreload" crossorigin href="/assets/i18n-UzTGDV__.js">
+<link rel="modulepreload" crossorigin href="/assets/src-bttc5sl2.js">
+<link rel="modulepreload" crossorigin href="/assets/chevron-left-B_Udw1n8.js">
+<link rel="modulepreload" crossorigin href="/assets/plus-DemiF215.js">
+<link rel="modulepreload" crossorigin href="/assets/rotate-ccw-DHuCweW1.js">
+<link rel="modulepreload" crossorigin href="/assets/upload-B0YLbuuw.js">
+<link rel="modulepreload" crossorigin href="/assets/hidSelectors-BAdxbclx.js">
+<link rel="modulepreload" crossorigin href="/assets/location-BTpZpfNz.js">
+<link rel="modulepreload" crossorigin href="/assets/src-D-nS9wpd.js">
+<link rel="modulepreload" crossorigin href="/assets/productImages-C8cXGrDU.js">
+<link rel="modulepreload" crossorigin href="/assets/deviceProfile-5Xopa0kH.js">
+<link rel="modulepreload" crossorigin href="/assets/preload-helper-BNHnz9W8.js">
+<link rel="modulepreload" crossorigin href="/assets/firmwareUpgradeRuntime-snUxersW.js">
+<link rel="modulepreload" crossorigin href="/assets/i18n-TNofTC_w.js">
+<link rel="modulepreload" crossorigin href="/assets/screenTransfer-DPgSa1CO.js">
+<link rel="modulepreload" crossorigin href="/assets/react-wOjUrigI.js">
+<link rel="stylesheet" crossorigin href="/assets/index-BneGAxp_.css">
+<link rel="stylesheet" crossorigin href="/assets/apex-BPO4lRRw.css">
+
+<style id="fdg-stick-zone-fix">
+[class*="ZoneMapping"] canvas, [class*="zone-mapping"] canvas,
+[class*="ZoneMapping"] svg, [class*="zone-mapping"] svg,
+[data-spec*="zone"] canvas, [data-spec*="stick-zone"] canvas {
+  max-height: 240px !important; max-width: 100% !important;
+}
+</style>
+</head>
+  <body>
+    <div id="fdg-drag-strip" aria-hidden="true"></div>
+    <button type="button" id="fdg-win-close" title="Закрыть" aria-label="Закрыть">
+      <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1l8 8M9 1L1 9" stroke="currentColor" stroke-width="1.2" fill="none"/></svg>
+    </button>
+    <div id="root"></div>
+
+<style>
+html, body { margin: 0; width: 100%; height: 100%; }
+
+/* Drag strip + single Close button (no min/max). Layout heights unchanged. */
+/* Keyboard tile only when connected */
+[data-spec="keyboard-portal-card"] { display: none !important; }
+
+.device-home--carousel:has([data-spec="keyboard-portal-card"].fdg-kb-visible) [data-spec="empty-waiting"],
+.device-home--carousel:has(.device-home__card.device-home__card--connected:not(.device-home__keyboard-card):not([data-spec="keyboard-portal-card"])) [data-spec="empty-waiting"] {
+  display: none !important;
+}
+
+[data-spec="keyboard-portal-card"].fdg-kb-visible { display: flex !important; }
+
+/* Center empty-waiting + solo keyboard tile in the main viewport */
+.device-home {
+  min-height: 100vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+.device-home__waiting {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: calc(100vh - 140px) !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+[data-spec="empty-waiting"] {
+  margin: 0 auto !important;
+  text-align: center !important;
+  position: relative !important;
+  top: 0 !important;
+  transform: none !important;
+}
+.fdg-kb-solo-host {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: calc(100vh - 140px) !important;
+  width: 100% !important;
+  padding: 24px 12px 48px !important;
+  box-sizing: border-box !important;
+}
+
+/* 5.1.0.14 empty state centering + offline messaging */
+[data-state="empty"] {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: calc(100vh - 140px) !important;
+}
+
+.fdg-kb-solo-host [data-spec="keyboard-portal-card"].fdg-kb-visible {
+  margin: 0 auto !important;
+}
+
+#fdg-drag-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 46px;
+  height: 36px;
+  z-index: 2147483646;
+  -webkit-app-region: drag;
+  app-region: drag;
+  background: transparent;
+  pointer-events: auto;
+}
+#fdg-win-close {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 46px;
+  height: 36px;
+  z-index: 2147483647;
+  border: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: #c5c9d3;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+#fdg-win-close:hover {
+  background: #e81123;
+  color: #fff;
+}
+#fdg-win-close svg {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+button, a, input, select, textarea, label,
+[role="button"],
+.mainboard-header__nav-tab,
+.fdg-offline-test-tab {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* Скрыть «+ Добавить» */
+.device-home__add-button,
+[data-spec="add-device-btn"],
+button.device-home__add-button {
+  display: none !important;
+}
+
+/* Убрать статус «Не подключён» с плитки геймпада */
+[data-spec="device-disconnected-label"],
+.device-home__offline-actions > p[data-spec="device-disconnected-label"] {
+  display: none !important;
+}
+
+/* Плитка клавиатуры: убрать описание, «Открыть…», стрелки ↗ */
+[data-spec="keyboard-portal-card"] .device-home__portal-top > span[aria-hidden="true"],
+[data-spec="keyboard-portal-card"] .device-home__portal-action,
+[data-spec="keyboard-portal-card"] .device-home__card-content > p,
+[data-spec="keyboard-portal-card"] [data-spec="keyboard-station-entry"] {
+  display: none !important;
+}
+
+[data-spec="keyboard-portal-card"] {
+  position: relative;
+}
+[data-spec="keyboard-portal-card"].device-home__card--connected {
+  border-color: rgb(var(--fdg-color-success-rgb, 34 197 94) / .5) !important;
+  box-shadow: 0 0 0 1px rgb(var(--fdg-color-success-rgb, 34 197 94) / .28) !important;
+}
+
+.fdg-kb-wire-icon {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+  display: none;
+  width: 22px;
+  height: 22px;
+  color: rgb(var(--fdg-color-success-rgb, 34 197 94));
+  pointer-events: none;
+}
+[data-spec="keyboard-portal-card"].device-home__card--connected .fdg-kb-wire-icon {
+  display: block;
+}
+.fdg-kb-wire-icon svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+.fdg-kb-offline-label {
+  display: none;
+  margin: 10px 0 0;
+  padding: 0;
+  color: rgb(var(--fdg-color-text-muted-rgb, 140 152 174));
+  font-size: var(--fdg-font-label, 13px);
+  font-weight: 500;
+  line-height: 1.35;
+}
+[data-spec="keyboard-portal-card"].device-home__card--offline .fdg-kb-offline-label {
+  display: block;
+}
+
+
+/* Hide disconnected gamepad tiles */
+.device-home__card:not(.device-home__keyboard-card):not([data-spec="keyboard-portal-card"]):has(.device-home__offline-actions) {
+  display: none !important;
+}
+.device-home__card:not(.device-home__keyboard-card):not([data-spec="keyboard-portal-card"]):has([data-spec="device-disconnected-label"]) {
+  display: none !important;
+}
+
+/* Вкладка Тест */
+.fdg-offline-test-tab {
+  position: relative;
+  display: flex;
+  height: 72px;
+  min-width: 82px;
+  max-width: 160px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 10px;
+  border: 0;
+  background: transparent;
+  color: rgb(var(--fdg-color-text-muted-rgb, 140 152 174));
+  font: 650 13px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif;
+  cursor: pointer;
+  transition: color .15s;
+}
+.fdg-offline-test-tab:hover {
+  color: rgb(var(--fdg-color-text-rgb, 244 247 251));
+}
+.fdg-offline-test-tab.is-active {
+  color: rgb(var(--fdg-color-text-rgb, 244 247 251));
+}
+.fdg-offline-test-tab.is-active::after {
+  content: "";
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: rgb(var(--fdg-color-accent-rgb, 59 130 246));
+}
+.fdg-offline-test-tab svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+.fdg-offline-test-panel {
+  display: none;
+  position: absolute;
+  inset: 72px 0 0 0;
+  z-index: 40;
+  background: #0f1115;
+  border: 0;
+}
+.fdg-offline-test-panel.is-open {
+  display: block;
+}
+.fdg-offline-test-panel iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #0f1115;
+}
+</style>
+
+<script>
+
+(function () {
+  
+  function fdgTestTabLabel() {
+    try {
+      var l = localStorage.getItem('flydigi:display-language') || (navigator.language || 'en');
+      var map = { en: 'Test', ru: 'Тест', ko: '테스트', 'zh-CN': '测试', 'zh-TW': '測試', ja: 'テスト', pol: 'Test' };
+      if (map[l]) return map[l];
+      if (String(l).indexOf('zh') === 0) {
+        var low = String(l).toLowerCase();
+        return (low.indexOf('tw') >= 0 || low.indexOf('hant') >= 0 || low.indexOf('hk') >= 0) ? '測試' : '测试';
+      }
+      var b = String(l).split('-')[0].toLowerCase();
+      if (b === 'ru') return 'Тест';
+      if (b === 'ko') return '테스트';
+      if (b === 'ja') return 'テスト';
+      if (b === 'pl' || b === 'pol') return 'Test';
+      return 'Test';
+    } catch (e) { return 'Test'; }
+  }
+  setInterval(function () {
+    if (document.hidden) return;
+    try {
+      var btn = document.getElementById(TEST_TAB_ID);
+      if (!btn) return;
+      var sp = btn.querySelector('span');
+      if (sp) sp.textContent = fdgTestTabLabel();
+      btn.title = fdgTestTabTitle();
+    } catch (e) {}
+  }, 10000);
+  function fdgTestTabTitle() {
+    try {
+      var l = localStorage.getItem('flydigi:display-language') || '';
+      var map = { en: 'Gamepad test', ru: 'Тест геймпада', ko: '컨트롤러 테스트', 'zh-CN': '手柄测试', 'zh-TW': '手把測試', ja: 'コントローラーテスト', pol: 'Test pada' };
+      if (map[l]) return map[l];
+      return fdgTestTabLabel();
+    } catch (e) { return 'Test'; }
+  }
+
+  const TEST_TAB_ID = 'fdg-offline-test-tab';
+  const TEST_PANEL_ID = 'fdg-offline-test-panel';
+  const WIRE_ICON = 'fdg-kb-wire-icon';
+  const OFFLINE_LABEL = 'fdg-kb-offline-label';
+
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $all(sel, root) { return Array.from((root || document).querySelectorAll(sel)); }
+
+  function findNavHost() {
+    const tabs = $all('.mainboard-header__nav-tab');
+    if (!tabs.length) return null;
+    for (const tab of tabs) {
+      const parent = tab.parentElement;
+      if (!parent) continue;
+      const siblings = $all('.mainboard-header__nav-tab', parent);
+      if (siblings.length >= 3) return parent;
+    }
+    return tabs[0].parentElement;
+  }
+
+  function findMainboardShell() {
+    const header = $('.mainboard-header');
+    if (!header) return null;
+    let p = header.parentElement;
+    while (p && p !== document.body) {
+      const st = getComputedStyle(p);
+      if ((st.display === 'flex' || st.display === 'grid') && p.clientHeight > 200) {
+        if (st.position === 'static') p.style.position = 'relative';
+        return p;
+      }
+      p = p.parentElement;
+    }
+    return header.parentElement;
+  }
+
+  function ensureTestPanel(shell) {
+    let panel = document.getElementById(TEST_PANEL_ID);
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = TEST_PANEL_ID;
+      panel.className = 'fdg-offline-test-panel';
+      panel.innerHTML = '<iframe src="about:blank" title="Gamepad test" allow="hid; gamepad"></iframe>';
+      shell.appendChild(panel);
+    } else if (panel.parentElement !== shell) {
+      shell.appendChild(panel);
+    }
+    return panel;
+  }
+
+  function setTestOpen(open) {
+    const tab = document.getElementById(TEST_TAB_ID);
+    const panel = document.getElementById(TEST_PANEL_ID);
+    if (tab) tab.classList.toggle('is-active', open);
+    if (panel) panel.classList.toggle('is-open', open);
+    // Tear down Test iframe when leaving tab — prevents multi-minute resource leak / blank screen
+    try {
+      var _ifr = panel && panel.querySelector('iframe');
+      if (_ifr) {
+        if (open) {
+          if (!_ifr.src || _ifr.src === 'about:blank' || _ifr.getAttribute('src') === 'about:blank') {
+            _ifr.src = '/gamepad-test/';
+          }
+        } else {
+          _ifr.src = 'about:blank';
+        }
+      }
+    } catch (_ifrErr) {}
+    if (open) {
+      try {
+        try {
+          var _ifr = (document.getElementById('fdg-offline-test-panel') || {}).querySelector &&
+            document.getElementById('fdg-offline-test-panel').querySelector('iframe');
+          if (_ifr && _ifr.contentWindow) {
+            _ifr.contentWindow.postMessage({ type: 'fdg-stick-shape', shape: window.__fdgStickShape || {} }, '*');
+          }
+        } catch (_sh) {}
+        // Force SPA to re-push current mappings, then ingest + publish to /api/button-map
+        try { window.dispatchEvent(new CustomEvent('fdg-refresh-button-map')); } catch (e2) {}
+        if (window.__fdgLastLayers) {
+          window.__fdgIngestLayers && window.__fdgIngestLayers(window.__fdgLastLayers);
+        }
+        window.__fdgRefreshButtonMapForTest && window.__fdgRefreshButtonMapForTest();
+        // Extra delayed refresh (SPA may apply config async)
+        setTimeout(function () {
+          try { window.dispatchEvent(new CustomEvent('fdg-refresh-button-map')); } catch (e3) {}
+          try {
+            if (window.__fdgLastLayers) window.__fdgIngestLayers && window.__fdgIngestLayers(window.__fdgLastLayers);
+            window.__fdgRefreshButtonMapForTest && window.__fdgRefreshButtonMapForTest();
+          } catch (e4) {}
+          try {
+            var iframe = panel && panel.querySelector('iframe');
+            if (iframe && iframe.contentWindow) {
+              iframe.contentWindow.postMessage({ type: 'fdg-button-map', map: window.__fdgButtonMap || {} }, '*');
+              iframe.contentWindow.postMessage({ type: 'fdg-pull-button-map' }, '*');
+            }
+          } catch (e5) {}
+        }, 120);
+        setTimeout(function () {
+          try {
+            window.__fdgRefreshButtonMapForTest && window.__fdgRefreshButtonMapForTest();
+            var iframe2 = panel && panel.querySelector('iframe');
+            if (iframe2 && iframe2.contentWindow) {
+              iframe2.contentWindow.postMessage({ type: 'fdg-button-map', map: window.__fdgButtonMap || {} }, '*');
+              iframe2.contentWindow.postMessage({ type: 'fdg-pull-button-map' }, '*');
+            }
+          } catch (e6) {}
+        }, 400);
+        setTimeout(function () {
+          try {
+            if (window.__fdgLastLayers) window.__fdgIngestLayers && window.__fdgIngestLayers(window.__fdgLastLayers);
+            if (window.__fdgLastPresentations) window.__fdgIngestSourceMap && window.__fdgIngestSourceMap(window.__fdgLastPresentations);
+            window.__fdgRefreshButtonMapForTest && window.__fdgRefreshButtonMapForTest();
+            var iframe3 = panel && panel.querySelector('iframe');
+            if (iframe3 && iframe3.contentWindow) {
+              iframe3.contentWindow.postMessage({ type: 'fdg-button-map', map: window.__fdgButtonMap || {} }, '*');
+            }
+          } catch (e7) {}
+        }, 800);
+        // Notify test iframe to pull map immediately
+        var iframe = panel && panel.querySelector('iframe');
+        if (iframe && iframe.contentWindow) {
+          try {
+            iframe.contentWindow.postMessage({ type: 'fdg-button-map', map: window.__fdgButtonMap || {} }, '*');
+          } catch (e3) {}
+        }
+      } catch (e) {}
+    }
+    $all('.mainboard-header__nav-tab').forEach(function (el) {
+      if (el.id === TEST_TAB_ID) return;
+      el.style.opacity = open ? '0.75' : '';
+    });
+  }
+
+
+  
+  window.__fdgOpenSpaControllerTest = function () {
+    try { if (typeof window.__fdgOpenGamepadTest === "function") { window.__fdgOpenGamepadTest(); return true; } } catch (e) {}
+    try { setTestOpen(false); } catch (e) {}
+    try {
+      if (typeof window.__fdgSetLv1Mode === 'function') {
+        window.__fdgSetLv1Mode('test');
+        return true;
+      }
+    } catch (e) {}
+    // Do not force a full-page navigation: Electron's offline router must
+    // perform this transition through its in-app React Router instance.
+    return false;
+  };
+  window.addEventListener('message', function (ev) {
+    try {
+      if (ev.data && ev.data.type === 'fdg-open-gamepad-test') {
+        if (typeof window.__fdgOpenGamepadTest === 'function') window.__fdgOpenGamepadTest();
+        return;
+      }
+      if (ev.data && ev.data.type === 'fdg-open-spa-controller-test') {
+        window.__fdgOpenSpaControllerTest();
+      }
+    } catch (e) {}
+  });
+window.__fdgOpenGamepadTest = function () {
+    try {
+      // Ensure the injected tab exists before opening its own offline panel.
+      ensureTestTab();
+      const shell = (typeof findMainboardShell === 'function') ? findMainboardShell() : null;
+      if (shell) ensureTestPanel(shell);
+      setTestOpen(true);
+      var tab = document.getElementById(TEST_TAB_ID);
+      if (tab) {
+        try { tab.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+        try { tab.focus({ preventScroll: true }); } catch (e2) {}
+      }
+    } catch (e) {
+      console.warn('__fdgOpenGamepadTest', e);
+    }
+  };
+  window.addEventListener('message', function (ev) {
+    try {
+      if (ev.data && ev.data.type === 'fdg-open-gamepad-test') window.__fdgOpenGamepadTest();
+    } catch (e) {}
+  });
+
+
+  function ensureTestTab() {
+    const host = findNavHost();
+    if (!host) {
+      setTestOpen(false);
+      const p = document.getElementById(TEST_PANEL_ID);
+      if (p) p.classList.remove('is-open');
+      return;
+    }
+
+    let btn = document.getElementById(TEST_TAB_ID);
+    if (!btn) {
+      const shell = findMainboardShell();
+      if (shell) ensureTestPanel(shell);
+
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = TEST_TAB_ID;
+      btn.className = 'fdg-offline-test-tab mainboard-header__nav-tab';
+      btn.title = fdgTestTabTitle();
+      btn.setAttribute('data-spec', 'offline-gamepad-test-tab');
+      btn.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M6 12h4"/><path d="M8 10v4"/><circle cx="15.5" cy="10.5" r="1"/><circle cx="18.5" cy="13.5" r="1"/>' +
+        '<path d="M4 8h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2z"/></svg>' +
+        '<span>' + fdgTestTabLabel() + '</span>';
+
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        const shell2 = findMainboardShell();
+        if (shell2) ensureTestPanel(shell2);
+        const panel = document.getElementById(TEST_PANEL_ID);
+        const willOpen = !(panel && panel.classList.contains('is-open'));
+        setTestOpen(willOpen);
+      });
+
+      host.addEventListener('click', function (ev) {
+        const t = ev.target && ev.target.closest && ev.target.closest('.mainboard-header__nav-tab');
+        if (t && t.id !== TEST_TAB_ID) setTestOpen(false);
+      }, true);
+    }
+
+    // Always last in the row (after Макросы)
+    if (btn.parentElement !== host || host.lastElementChild !== btn) {
+      host.appendChild(btn);
+    }
+  }
+
+  // ─── Keyboard tile status ───────────────────────────────────────────────
+  async function detectKeyboard() {
+    const result = { connected: false, name: '' };
+    try {
+      if (navigator.hid && navigator.hid.getDevices) {
+        const devices = await navigator.hid.getDevices();
+        const FLYDIGI_VIDS = new Set([0x37d7, 0x04b4, 14295, 1204]);
+        const isPadName = (name) => /vader|apex|gamepad|controller|джойст|геймпад|xbox|hid.?game|cd2|dock|charging/.test(name);
+        const isKbName = (name) => /keyboard|kbd|keychron|flydigi.*key|space.?station.*key|fs\s*68|fs68|flydigi\s*fs|机械|键盘/.test(name);
+        for (const d of devices) {
+          const name = (d.productName || '').toLowerCase();
+          const vid = d.vendorId|0;
+          let isKbUsage = false;
+          try {
+            for (const c of (d.collections || [])) {
+              if (c.usagePage === 0x01 && (c.usage === 0x06 || c.usage === 0x07)) isKbUsage = true;
+              // Consumer / vendor pages often used by FS68 config channel
+              if (c.usagePage === 0x0C) isKbUsage = isKbUsage || !isPadName(name);
+            }
+          } catch (_) {}
+          const flydigiVid = FLYDIGI_VIDS.has(vid);
+          // Flydigi non-gamepad HID (keyboard / board) by VID + name heuristics
+          const flydigiKb = flydigiVid && !isPadName(name) && (isKbName(name) || isKbUsage || /fs|key|board|68/.test(name) || (!/vader|apex/.test(name) && name.length>0));
+          if ((isKbName(name) || isKbUsage || flydigiKb) && !isPadName(name)) {
+            result.connected = true;
+            result.name = d.productName || 'Keyboard';
+            break;
+          }
+        }
+        if (!result.connected) {
+          for (const d of devices) {
+            const name = (d.productName || '').toLowerCase();
+            const vid = d.vendorId|0;
+            if (FLYDIGI_VIDS.has(vid) && !isPadName(name)) {
+              // Last resort: any non-pad Flydigi HID counts as keyboard candidate for FS68
+              result.connected = true;
+              result.name = d.productName || 'Flydigi Keyboard';
+              break;
+            }
+            if (/keyboard|kbd|fs68|fs\s*68/.test(name)) {
+              result.connected = true;
+              result.name = d.productName || 'Keyboard';
+              break;
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    return result;
+  }
+
+function ensureKbChrome(card) {
+    // Wired plug icon (top-right) — shown only when connected via CSS
+    let wire = card.querySelector('.' + WIRE_ICON);
+    if (!wire) {
+      wire = document.createElement('div');
+      wire.className = WIRE_ICON;
+      wire.setAttribute('aria-hidden', 'true');
+      // Simple USB/cable glyph similar to “wired link” indicators
+      wire.innerHTML =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+        '<path d="M12 19v-6"/><path d="M9 13h6"/><path d="M10 7V4h4v3"/>' +
+        '<path d="M8 7h8v4a4 4 0 0 1-8 0V7z"/><path d="M9 19h6"/></svg>';
+      card.appendChild(wire);
+    }
+    let offline = card.querySelector('.' + OFFLINE_LABEL);
+    if (!offline) {
+      offline = document.createElement('p');
+      offline.className = OFFLINE_LABEL;
+      offline.setAttribute('data-spec', 'keyboard-offline-label');
+      offline.textContent = 'Не подключена';
+      const content = card.querySelector('.device-home__card-content') || card;
+      content.appendChild(offline);
+    }
+    return { wire: wire, offline: offline };
+  }
+
+  function fdgHasConnectedNonKb() {
+    try {
+      return !!document.querySelector('.device-home__card.device-home__card--connected:not(.device-home__keyboard-card):not([data-spec="keyboard-portal-card"])');
+    } catch (e) { return false; }
+  }
+  function fdgSyncEmptyWaiting(kbConnected) {
+    try {
+      var show = !(kbConnected || fdgHasConnectedNonKb());
+      document.querySelectorAll('[data-spec="empty-waiting"]').forEach(function(el){
+        if (show) {
+          el.style.removeProperty('display');
+          el.style.setProperty('display', '', 'important');
+          // parent section may need to be visible too
+          var sec = el.closest('.device-home__waiting') || el.parentElement;
+          if (sec) {
+            try { sec.style.removeProperty('display'); } catch (e) {}
+          }
+        } else {
+          el.style.setProperty('display', 'none', 'important');
+        }
+      });
+      if (show) {
+        document.querySelectorAll('.fdg-kb-solo-host').forEach(function(h){
+          try { h.remove(); } catch (e) {}
+        });
+      }
+    } catch (e2) {}
+  }
+  function applyKbState(card, state) {
+    ensureKbChrome(card);
+    card.classList.toggle('device-home__card--connected', !!state.connected);
+    card.classList.toggle('device-home__card--offline', !state.connected);
+    card.classList.toggle('fdg-kb-visible', !!state.connected);
+    fdgSyncEmptyWaiting(!!state.connected);
+    try {
+      if (!state.connected) {
+        card.style.setProperty('display','none','important');
+        card.classList.remove('fdg-kb-visible');
+      } else {
+        card.style.removeProperty('display');
+      }
+    } catch (e) {}
+  }
+
+  async function updateKeyboardStatus() {
+    const state = await detectKeyboard();
+    let card = document.querySelector('[data-spec="keyboard-portal-card"]');
+    // Empty home (no gamepad): inject keyboard tile matching carousel card size + art
+    if (!card && state.connected) {
+      try {
+        var root = document.querySelector('[data-spec="device-home-root"]') || document.querySelector('.device-home');
+        if (root) {
+          var lang = 'en';
+          try { lang = localStorage.getItem('flydigi:display-language') || 'en'; } catch (_l) {}
+          var kbI18n = {
+            ru: { title: 'Клавиатура', desc: 'Подключение и настройка клавиатуры', open: 'Открыть' },
+            en: { title: 'Keyboard', desc: 'Connect and configure your keyboard', open: 'Open' },
+            ko: { title: '키보드', desc: '키보드 연결 및 설정', open: '열기' },
+            ja: { title: 'キーボード', desc: 'キーボードの接続と設定', open: '開く' },
+            pol: { title: 'Klawiatura', desc: 'Podłącz i skonfiguruj klawiaturę', open: 'Otwórz' },
+            'zh-CN': { title: '键盘', desc: '连接并配置键盘', open: '打开' },
+            'zh-TW': { title: '鍵盤', desc: '連接並設定鍵盤', open: '開啟' }
+          };
+          var tx = kbI18n[lang] || kbI18n.en;
+          var host = root.querySelector('.fdg-kb-solo-host');
+          if (!host) {
+            host = document.createElement('div');
+            host.className = 'fdg-kb-solo-host';
+            host.style.cssText = 'flex:1 1 auto;display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 140px);padding:24px 12px 48px;width:100%;box-sizing:border-box;';
+            var waiting = root.querySelector('[data-spec="empty-waiting"]');
+            if (waiting && waiting.parentElement) {
+              waiting.parentElement.appendChild(host);
+            } else {
+              root.appendChild(host);
+            }
+          }
+          card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'device-home__card device-home__keyboard-card fdg-kb-visible device-home__card--connected';
+          card.setAttribute('data-spec', 'keyboard-portal-card');
+          card.setAttribute('data-fdg-injected', '1');
+          // Same footprint as gamepad tiles (CSS: width min(280px,72vw), aspect-ratio 362/450)
+          card.style.cssText = 'display:block!important;width:min(280px,72vw);aspect-ratio:362/450;flex:0 0 auto;cursor:pointer;margin:0;';
+          card.innerHTML =
+            '<div class="device-home__card-content">' +
+              '<div class="device-home__portal-top">' +
+                '<span>' + tx.title + '</span>' +
+                '<span aria-hidden="true">↗</span>' +
+              '</div>' +
+              '<div class="device-home__portal-product" aria-hidden="true">' +
+                '<img class="device-home__portal-keyboard" src="/assets/keyboard-XQURQ1BV.svg" alt="" />' +
+              '</div>' +
+              '<p>' + tx.desc + '</p>' +
+              '<span class="device-home__portal-action" data-spec="keyboard-station-entry">' +
+                tx.open + ' <span aria-hidden="true">↗</span>' +
+              '</span>' +
+            '</div>';
+          card.addEventListener('click', function () {
+            try {
+              window.location.assign('/keyboard/');
+            } catch (e) {
+              window.location.href = '/keyboard/';
+            }
+          });
+          host.appendChild(card);
+        }
+      } catch (eInj) {}
+    }
+    // Remove injected solo card when keyboard disconnects
+    if (card && !state.connected && card.getAttribute('data-fdg-injected') === '1') {
+      try {
+        var host2 = card.closest('.fdg-kb-solo-host');
+        card.remove();
+        if (host2) {
+          try { host2.remove(); } catch (_h) {}
+        }
+        card = null;
+      } catch (_rm) {}
+    }
+    // Also clear any orphan solo hosts when keyboard is gone
+    if (!state.connected) {
+      try {
+        document.querySelectorAll('.fdg-kb-solo-host').forEach(function(h){ try { h.remove(); } catch(e){} });
+        document.querySelectorAll('[data-spec="keyboard-portal-card"]').forEach(function(c){
+          try {
+            c.classList.remove('fdg-kb-visible');
+            c.style.setProperty('display','none','important');
+          } catch(e){}
+        });
+      } catch (_o) {}
+    }
+    if (card) {
+      applyKbState(card, state);
+    }
+    // ALWAYS sync empty-waiting (was skipped on early return after card remove)
+    try { fdgSyncEmptyWaiting(!!state.connected); } catch (_) {}
+  }
+
+  // Debounced — SPA re-renders often; running on every mutation caused sustained main-thread load (~5 min freeze)
+  var _obsTimer = 0;
+  const obs = new MutationObserver(function () {
+    if (_obsTimer) return;
+    _obsTimer = setTimeout(function () {
+      _obsTimer = 0;
+      if (document.hidden) return;
+      try { ensureTestTab(); } catch (e) { console.warn('[offline] test tab', e); }
+      try {
+        const card = document.querySelector('[data-spec="keyboard-portal-card"]');
+        if (card) updateKeyboardStatus();
+      } catch (e) {}
+    }, 2500);
+  });
+  obs.observe(document.documentElement, { childList: true, subtree: true });
+
+  setInterval(function () {
+    if (document.hidden || window.__fdgIdle) return;
+    updateKeyboardStatus();
+  }, 30000);
+  if (navigator.hid) {
+    try {
+      navigator.hid.addEventListener('connect', updateKeyboardStatus);
+      navigator.hid.addEventListener('disconnect', updateKeyboardStatus);
+    } catch (_) {}
+  }
+
+  
+  document.addEventListener('click', function (ev) {
+    try {
+      var el = ev.target;
+      if (!el || !el.closest) return;
+      var btn = el.closest('button, [role="button"], a');
+      if (!btn) return;
+      var txt = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+      var spec = (btn.getAttribute('data-spec') || '') + ' ' + (btn.className || '');
+      if (/тест\s*вибр|test\s*vibr|go\s*to\s*test|перейти\s*к\s*тест/i.test(txt) ||
+          /vibration-test|go-to-tests|test-vibr/i.test(spec)) {
+        var tab = document.getElementById(TEST_TAB_ID);
+        if (tab) { ev.preventDefault(); ev.stopPropagation(); tab.click(); }
+      }
+    } catch (e) {}
+  }, true);
+
+
+  // Screen tab: animation webRecommend banners (all locales)
+  function fdgAnimBannerText() {
+    try {
+      var l = localStorage.getItem('flydigi:display-language') || 'en';
+      var map = {
+        ru: {p:'Рекомендуется обновлять анимации через ', a:'веб-приложение', s:'.'},
+        en: {p:'Recommended: update animations via the ', a:'web app', s:'.'},
+        ko: {p:'애니메이션은 ', a:'웹 앱', s:'에서 업데이트하는 것을 권장합니다.'},
+        ja: {p:'アニメーションは', a:'ウェブアプリ', s:'での更新を推奨します。'},
+        pol: {p:'Zalecamy aktualizację animacji przez ', a:'aplikację webową', s:'.'},
+        'zh-CN': {p:'建议通过', a:'网页应用', s:'更新动画。'},
+        'zh-TW': {p:'建議透過', a:'網頁應用', s:'更新動畫。'}
+      };
+      return map[l] || map.en;
+    } catch (e) { return {p:'Recommended: update animations via the ', a:'web app', s:'.'}; }
+  }
+  function fdgMakeAnimBanner() {
+    var t = fdgAnimBannerText();
+    var span = document.createElement('span');
+    span.setAttribute('data-spec', 'animation-web-recommend');
+    span.style.cssText = 'box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;width:fit-content;max-width:100%;flex:0 1 auto;align-self:center;padding:7px 12px;border-radius:8px;background:rgb(var(--fdg-color-warning-rgb, 234 179 8) / .12);border:1px solid rgb(var(--fdg-color-warning-rgb, 234 179 8) / .35);color:rgb(var(--fdg-color-warning-rgb, 202 138 4));font-size:12px;line-height:1.35;white-space:nowrap;';
+    span.appendChild(document.createTextNode(t.p));
+    var a = document.createElement('a');
+    a.href = 'https://space_station.flydigi.com/';
+    a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.textContent = t.a;
+    a.style.cssText = 'color:inherit;text-decoration:underline;font-weight:600;cursor:pointer;';
+    a.addEventListener('click', function (ev) {
+      try {
+        ev.preventDefault();
+        if (window.fdgWindow && window.fdgWindow.openExternal) window.fdgWindow.openExternal('https://space_station.flydigi.com/');
+        else window.open('https://space_station.flydigi.com/', '_blank', 'noopener,noreferrer');
+      } catch (ex) { window.open('https://space_station.flydigi.com/', '_blank'); }
+    });
+    span.appendChild(a);
+    span.appendChild(document.createTextNode(t.s));
+    return span;
+  }
+  function ensureAnimBanners() {
+    try {
+      // Main Screen tab: next to apply-selected-animation-btn
+      document.querySelectorAll('[data-spec="apply-selected-animation-btn"]').forEach(function (btn) {
+        var parent = btn.parentElement;
+        if (!parent) return;
+        if (parent.querySelector('[data-spec="animation-web-recommend"]')) return;
+        parent.style.display = parent.style.display || 'flex';
+        parent.style.flexWrap = 'wrap';
+        parent.style.alignItems = 'center';
+        parent.style.gap = parent.style.gap || '8px';
+        parent.insertBefore(fdgMakeAnimBanner(), btn);
+      });
+      // Material edit modal footer: left of Cancel / confirm-apply
+      document.querySelectorAll('[data-spec="confirm-apply-btn"]').forEach(function (btn) {
+        var footer = btn.closest('.fdg-dialog-footer') || btn.parentElement;
+        if (!footer) return;
+        if (footer.querySelector('[data-spec="animation-web-recommend"]')) return;
+        footer.style.display = 'flex';
+        footer.style.flexWrap = 'wrap';
+        footer.style.alignItems = 'center';
+        footer.style.gap = '8px';
+        var ban = fdgMakeAnimBanner();
+        ban.style.marginRight = 'auto';
+        ban.style.flex = '0 1 auto';
+        footer.insertBefore(ban, footer.firstChild);
+      });
+    } catch (e) {}
+  }
+  setInterval(function () { if (!document.hidden && !window.__fdgIdle) ensureAnimBanners(); }, 4000);
+
+  // Firmware About-device: webRecommend banner (all locales)
+  function fdgFwBannerText() {
+    try {
+      var l = localStorage.getItem('flydigi:display-language') || 'en';
+      var map = {
+        ru: {p:'Рекомендуется обновлять прошивки через ', a:'веб-приложение', s:'.'},
+        en: {p:'Recommended: update firmware via the ', a:'web app', s:'.'},
+        ko: {p:'펌웨어는 ', a:'웹 앱', s:'에서 업데이트하는 것을 권장합니다.'},
+        ja: {p:'ファームウェアは', a:'ウェブアプリ', s:'での更新を推奨します。'},
+        pol: {p:'Zalecamy aktualizację oprogramowania przez ', a:'aplikację webową', s:'.'},
+        'zh-CN': {p:'建议通过', a:'网页应用', s:'更新固件。'},
+        'zh-TW': {p:'建議透過', a:'網頁應用', s:'更新韌體。'}
+      };
+      return map[l] || map.en;
+    } catch (e) { return {p:'Recommended: update firmware via the ', a:'web app', s:'.'}; }
+  }
+  function fdgMakeFwBanner() {
+    var t = fdgFwBannerText();
+    var span = document.createElement('span');
+    span.setAttribute('data-spec', 'firmware-web-recommend');
+    span.style.cssText = 'box-sizing:border-box;display:inline-flex;align-items:center;gap:4px;width:fit-content;max-width:100%;flex:0 1 auto;align-self:center;padding:7px 12px;border-radius:8px;background:rgb(var(--fdg-color-warning-rgb, 234 179 8) / .12);border:1px solid rgb(var(--fdg-color-warning-rgb, 234 179 8) / .35);color:rgb(var(--fdg-color-warning-rgb, 202 138 4));font-size:12px;line-height:1.35;white-space:nowrap;';
+    span.appendChild(document.createTextNode(t.p));
+    var a = document.createElement('a');
+    a.href = 'https://space_station.flydigi.com/';
+    a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.textContent = t.a;
+    a.style.cssText = 'color:inherit;text-decoration:underline;font-weight:600;cursor:pointer;';
+    a.addEventListener('click', function (ev) {
+      try {
+        ev.preventDefault();
+        if (window.fdgWindow && window.fdgWindow.openExternal) window.fdgWindow.openExternal('https://space_station.flydigi.com/');
+        else window.open('https://space_station.flydigi.com/', '_blank', 'noopener,noreferrer');
+      } catch (ex) { window.open('https://space_station.flydigi.com/', '_blank'); }
+    });
+    span.appendChild(a);
+    span.appendChild(document.createTextNode(t.s));
+    return span;
+  }
+  function ensureFwBanners() {
+    try {
+      document.querySelectorAll('[data-spec="settings-firmware-check-btn"]').forEach(function (btn) {
+        var parent = btn.parentElement;
+        if (!parent) return;
+        if (parent.querySelector('[data-spec="firmware-web-recommend"]')) return;
+        try {
+          if (getComputedStyle(parent).display.indexOf('flex') < 0) {
+            parent.style.display = 'flex';
+            parent.style.flexWrap = 'wrap';
+            parent.style.alignItems = 'center';
+            parent.style.gap = parent.style.gap || '10px';
+          }
+        } catch (e) {}
+        parent.insertBefore(fdgMakeFwBanner(), btn);
+      });
+    } catch (e) {}
+  }
+  setInterval(function () { if (!document.hidden && !window.__fdgIdle) ensureFwBanners(); }, 2000);
+  try {
+    var _fwObs = new MutationObserver(function () {
+      if (window.__fdgIdle || document.hidden) return;
+      ensureFwBanners();
+    });
+    _fwObs.observe(document.documentElement, { childList: true, subtree: true });
+  } catch (e) {}
+
+
+  setTimeout(function () {
+    ensureTestTab();
+    updateKeyboardStatus();
+  }, 800);
+})();
+
+</script>
+
+<script>
+(function () {
+  var btn = document.getElementById('fdg-win-close');
+  if (!btn) return;
+  btn.addEventListener('click', function () {
+    if (window.fdgWindow && window.fdgWindow.close) window.fdgWindow.close();
+    else window.close();
+  });
+})();
+</script>
+
+<script>
+/* Bridge: auto button map from device config layers + Test tab */
+(function () {
+  if (window.__fdgMapBridge) return;
+  window.__fdgMapBridge = true;
+  try {
+    var saved = localStorage.getItem('fdg-button-map');
+    if (saved) window.__fdgButtonMap = JSON.parse(saved) || {};
+  } catch (e) {}
+  window.__fdgButtonMap = window.__fdgButtonMap || {};
+
+  // clear legacy map once — will be rebuilt from device layers
+  try {
+    localStorage.removeItem('fdg-button-map');
+    window.__fdgButtonMap = {};
+  } catch (e) {}
+
+  window.__fdgLastLayers = null;
+
+  // Layer source ids (string + numeric from codec map)
+  var SRC_IDS = {
+    button_m1: 'M1', button_m2: 'M2', button_m3: 'M3',
+    button_m4: 'M4', button_m5: 'LM', button_m6: 'RM',
+    button_c: 'C', button_z: 'Z',
+    button_back: 'Select', button_share: 'Select', button_select: 'Select', button_home: 'Home',
+    button_start: 'Start', button_a: 'A', button_b: 'B',
+    button_x: 'X', button_y: 'Y', button_lb: 'LB', button_rb: 'RB',
+    button_lt: 'LT', button_rt: 'RT', button_ls: 'LS', button_rs: 'RS',
+    // UI labels used by Flydigi for M5/M6
+    lm: 'LM', rm: 'RM', LM: 'LM', RM: 'RM',
+    // Apex 6 Pro / Vader 5 Pro aliases (USB + 2.4G)
+    M1: 'M1', M2: 'M2', M3: 'M3', M4: 'M4', M5: 'LM', M6: 'RM',
+    m1: 'M1', m2: 'M2', m3: 'M3', m4: 'M4', m5: 'LM', m6: 'RM',
+    C: 'C', Z: 'Z', Home: 'Home', Menu: 'Start', View: 'Select',
+    button_lsb: 'LS', button_rsb: 'RS'
+  };
+  // codec: button_m1=16 … button_m6=21, button_c=14, button_z=15
+  // Official AdvancerBtnId table (vendor-gpa6-codec at Map)
+  var SRC_NUM = {
+    0: 'A', 1: 'B', 2: 'X', 3: 'Y',
+    4: 'LB', 5: 'RB',
+    6: 'Select', 7: 'Start',
+    8: 'LS', 9: 'RS',
+    10: '↑', 11: '↓', 12: '←', 13: '→',
+    14: 'C', 15: 'Z',
+    16: 'M1', 17: 'M2', 18: 'M3', 19: 'M4', 20: 'LM', 21: 'RM'
+  };
+  var NUM_TO_BTN = {
+    0: 'button_a', 1: 'button_b', 2: 'button_x', 3: 'button_y',
+    4: 'button_lb', 5: 'button_rb', 6: 'button_back', 7: 'button_start',
+    8: 'button_ls', 9: 'button_rs',
+    10: 'dpad_up', 11: 'dpad_down', 12: 'dpad_left', 13: 'dpad_right',
+    14: 'button_c', 15: 'button_z',
+    16: 'button_m1', 17: 'button_m2', 18: 'button_m3', 19: 'button_m4',
+    20: 'button_m5', 21: 'button_m6'
+  };
+
+  function norm(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
+  function physFromSourceId(id) {
+    if (id == null) return null;
+    if (typeof id === 'object') {
+      try {
+        if (id.id != null) return physFromSourceId(id.id);
+        if (id.button_id != null) return physFromSourceId(id.button_id);
+        if (id.source != null) return physFromSourceId(id.source);
+        if (id.key != null) return physFromSourceId(id.key);
+      } catch (e) {}
+      return null;
+    }
+    if (typeof id === 'number' && SRC_NUM[id] != null) return SRC_NUM[id];
+    if (SRC_IDS[id]) return SRC_IDS[id];
+    var s = String(id);
+    if (/^\d+$/.test(s) && SRC_NUM[Number(s)] != null) return SRC_NUM[Number(s)];
+    if (SRC_IDS[s]) return SRC_IDS[s];
+    // M5/M6 = LM/RM on VADER (must be before generic m[1-6])
+    if (/button_m5/i.test(s) || /\bLM\b/i.test(s) || s.toLowerCase() === 'lm') return 'LM';
+    if (/button_m6/i.test(s) || /\bRM\b/i.test(s) || s.toLowerCase() === 'rm') return 'RM';
+    var m = s.match(/(?:button_)?m\s*([1-4])/i); if (m) return 'M' + m[1];
+    if (/button_c/i.test(s) || s === 'c') return 'C';
+    if (/button_z/i.test(s) || s === 'z') return 'Z';
+    if (/back|share|view|select/i.test(s)) return 'Select';
+    if (/home/i.test(s)) return 'Home';
+    return null;
+  }
+  function targetLabel(target) {
+    if (!target || typeof target !== 'object') return '';
+    switch (target.type) {
+      case 'btn_gamepad': {
+        var id = target.id;
+        if (typeof id === 'number' && NUM_TO_BTN[id]) id = NUM_TO_BTN[id];
+        id = String(id || '');
+        if (/^\d+$/.test(id) && NUM_TO_BTN[Number(id)]) id = NUM_TO_BTN[Number(id)];
+        var pretty = {
+          button_a: 'A', button_b: 'B', button_x: 'X', button_y: 'Y',
+          button_lb: 'LB', button_rb: 'RB', button_lt: 'LT', button_rt: 'RT',
+          button_ls: 'LS', button_rs: 'RS', button_lsb: 'LS', button_rsb: 'RS',
+          button_start: 'Start', button_select: 'Select', button_back: 'Select',
+          button_home: 'Home', button_share: 'Share',
+          button_m1: 'M1', button_m2: 'M2', button_m3: 'M3', button_m4: 'M4',
+          button_m5: 'LM', button_m6: 'RM', button_c: 'C', button_z: 'Z',
+          dpad_up: '↑', dpad_down: '↓', dpad_left: '←', dpad_right: '→'
+        };
+        if (pretty[id]) return pretty[id];
+        var short = id.replace(/^button_/, '').replace(/^dpad_/, '');
+        var up = short.toUpperCase();
+        if (up === 'START') return 'Start';
+        if (up === 'SELECT' || up === 'BACK') return 'Select';
+        if (up === 'M5') return 'LM';
+        if (up === 'M6') return 'RM';
+        if (id.indexOf('button_') === 0) return id.slice(7).toUpperCase();
+        return id || 'Gamepad';
+      }
+      case 'btn_keyboard': {
+        var KEYS = {
+          4:'A',5:'B',6:'C',7:'D',8:'E',9:'F',10:'G',11:'H',12:'I',13:'J',14:'K',15:'L',16:'M',
+          17:'N',18:'O',19:'P',20:'Q',21:'R',22:'S',23:'T',24:'U',25:'V',26:'W',27:'X',28:'Y',29:'Z',
+          30:'1',31:'2',32:'3',33:'4',34:'5',35:'6',36:'7',37:'8',38:'9',39:'0',
+          40:'Enter',41:'Esc',42:'Bksp',43:'Tab',44:'Space',45:'-',46:'=',
+          58:'F1',59:'F2',60:'F3',61:'F4',62:'F5',63:'F6',64:'F7',65:'F8',66:'F9',67:'F10',68:'F11',69:'F12',
+          79:'→',80:'←',81:'↓',82:'↑',
+          224:'Ctrl',225:'Shift',226:'Alt',227:'Win',228:'RCtrl',229:'RShift',230:'RAlt',231:'RWin'
+        };
+        // fix accidental string key for 45/46
+        KEYS[45] = '-'; KEYS[46] = '=';
+        var mod = Number(target.modifier || 0);
+        var modParts = [];
+        if (mod & 1) modParts.push('Ctrl');
+        if (mod & 2) modParts.push('Shift');
+        if (mod & 4) modParts.push('Alt');
+        if (mod & 8) modParts.push('Win');
+        if (target.key_id === 255) {
+          return modParts.length ? ('Клавиша ' + modParts.join('+')) : 'Клавиша';
+        }
+        var kn = KEYS[target.key_id] || ('#' + target.key_id);
+        return 'Клавиша ' + (modParts.length ? modParts.join('+') + '+' : '') + kn;
+      }
+      case 'btn_mouse': {
+        var MOUSE = { 0:'ЛКМ', 1:'ПКМ', 2:'СКМ', 3:'Mouse4', 4:'Mouse5', 5:'Wheel↑', 6:'Wheel↓' };
+        var mid = target.mouse_id;
+        return 'Мышь ' + (MOUSE[mid] != null ? MOUSE[mid] : ('#' + mid));
+      }
+      case 'btn_consumer':
+        return 'Медиа #' + (target.consumer_id != null ? target.consumer_id : '');
+      case 'macro':
+        return 'Macro ' + (target.macro_id != null ? target.macro_id : '');
+      case 'turbo_gamepad':
+        return 'Turbo';
+      case 'layer_hold':
+        return 'Layer hold';
+      case 'layer_toggle':
+        return 'Layer toggle';
+      default:
+        return target.type ? String(target.type) : '';
+    }
+  }
+  function isUnset(t) {
+    t = norm(t).toLowerCase();
+    return !t || /не назнач|not set|unset|select|выбер|disabled|отключ|hint|disabled/i.test(t);
+  }
+  function publish() {
+    try { localStorage.setItem('fdg-button-map', JSON.stringify(window.__fdgButtonMap || {})); } catch (e) {}
+    try {
+      fetch('/api/button-map', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ map: window.__fdgButtonMap || {}, updatedAt: Date.now() })
+      }).catch(function () {});
+    } catch (e) {}
+    // Push live snapshot into Test iframe(s) immediately (incl. empty after clear)
+    try {
+      var iframes = document.querySelectorAll('iframe');
+      for (var i = 0; i < iframes.length; i++) {
+        try {
+          iframes[i].contentWindow.postMessage({ type: 'fdg-button-map', map: window.__fdgButtonMap || {} }, '*');
+        } catch (e1) {}
+      }
+    } catch (e2) {}
+  }
+
+  // Full layers from MainboardRouteLayout (always mounted while in device UI)
+  function isIdentityMap(phys, label) {
+    if (!phys || !label) return true;
+    var a = String(phys).toLowerCase();
+    var b = String(label).toLowerCase().replace(/^button_/, '').replace(/^Gamepad\s+/i, '');
+    if (a === b) return true;
+    // "A", "A + A", only same physical token → identity
+    var tokens = b.split(/[+|,/\s]+/).map(function (x) { return x.replace(/^button_/, '').trim(); }).filter(Boolean);
+    if (tokens.length && tokens.every(function (t) { return t === a; })) return true;
+    // Select/View/Back and Start/Menu are aliases of the same physical controls
+    var selectAliases = { select:1, view:1, back:1, share:1 };
+    var startAliases = { start:1, menu:1 };
+    if (selectAliases[a] && selectAliases[b]) return true;
+    if (startAliases[a] && startAliases[b]) return true;
+    // LM/M5, RM/M6
+    if ((a === 'lm' || a === 'm5') && (b === 'lm' || b === 'm5')) return true;
+    if ((a === 'rm' || a === 'm6') && (b === 'rm' || b === 'm6')) return true;
+    return false;
+  }
+
+  window.__fdgIngestLayers = function (layers) {
+    try {
+      window.__fdgLastLayers = layers;
+      if (!layers || !layers.length) {
+        // keep presentations-only map if any
+        if (window.__fdgLastPresentations) window.__fdgIngestSourceMap(window.__fdgLastPresentations);
+        return;
+      }
+      var map = {};
+      for (var i = 0; i < layers.length; i++) {
+        var layer = layers[i];
+        if (!layer) continue;
+        var list = layer.activator_mappings || [];
+        for (var j = 0; j < list.length; j++) {
+          var am = list[j];
+          var phys = physFromSourceId(am && am.source);
+          if (!phys) continue;
+          var acts = am.activators || [];
+          var labels = [];
+          for (var k = 0; k < acts.length; k++) {
+            var act = acts[k];
+            if (!act) continue;
+            var tgt = act.target;
+            if (!tgt && act.type && act.type !== 'simple' && act.type !== 'press') tgt = act;
+            if (tgt && (tgt.type === 'disabled' || tgt.disabled === true)) continue;
+            var label = targetLabel(tgt);
+            if (isUnset(label) || isIdentityMap(phys, label)) continue;
+            if (labels.indexOf(label) < 0) labels.push(label);
+          }
+          if (labels.length) map[phys] = labels.join('+').slice(0, 256);
+        }
+      }
+      // Prefer richer presentation labels, but ONLY for keys still present in layers map
+      // (reset removes source from activator_mappings → key must disappear)
+      if (window.__fdgLastPresentations) {
+        var pres = window.__fdgLastPresentations;
+        Object.keys(pres).forEach(function (src) {
+          var phys = physFromSourceId(src);
+          if (!phys && /^\d+$/.test(String(src))) phys = SRC_NUM[Number(src)] || null;
+          if (!phys || !map[phys]) return;
+          var info = pres[src];
+          if (!info) return;
+          var pl = norm(info.displayLabel || info.description || '');
+          if (pl.indexOf('→') >= 0) pl = norm(pl.split('→').pop());
+          if (!isUnset(pl) && !isIdentityMap(phys, pl)) {
+            pl = pl.slice(0, 256);
+            // Prefer the string with more combo parts (more '+') so 5+ button combos survive
+            var prev = map[phys] || '';
+            var prevN = (prev.match(/\+/g) || []).length;
+            var newN = (pl.match(/\+/g) || []).length;
+            if (newN > prevN || (newN === prevN && pl.length >= prev.length)) {
+              map[phys] = pl;
+            }
+          }
+        });
+      }
+      window.__fdgButtonMap = map;
+      publish();
+    } catch (e) {}
+  };
+
+  // Presentations only list CURRENTLY mapped sources (reset = key absent).
+  // Must FULLY rebuild map — never merge with previous __fdgButtonMap.
+  window.__fdgIngestSourceMap = function (presentations) {
+    try {
+      if (!presentations || typeof presentations !== 'object') return;
+      window.__fdgLastPresentations = presentations;
+      var map = {};
+      Object.keys(presentations).forEach(function (src) {
+        var phys = physFromSourceId(src);
+        if (!phys && /^\d+$/.test(String(src))) phys = SRC_NUM[Number(src)] || null;
+        var info = presentations[src];
+        if (!phys || !info) return;
+        var st = String(info.state || '');
+        if (st === 'disabled' || st === 'native' || st === 'default' || st === 'unset' || st === 'identity') return;
+        var label = norm(info.displayLabel || info.description || '');
+        if (label.indexOf('→') >= 0) label = norm(label.split('→').pop());
+        if (isUnset(label) || isIdentityMap(phys, label)) return;
+        if (label.length > 48) label = label.slice(0, 256);
+        map[phys] = label;
+      });
+      window.__fdgButtonMap = map;
+      publish();
+    } catch (e) {}
+  };
+
+  window.__fdgReportMapping = function (sourceId, summaryText, targetObj) {
+    try {
+      var phys = physFromSourceId(sourceId);
+      if (!phys) return;
+      var tgt = norm(summaryText);
+      if (isUnset(tgt)) tgt = targetLabel(targetObj);
+      if (isUnset(tgt) || isIdentityMap(phys, tgt)) {
+        delete window.__fdgButtonMap[phys];
+        publish();
+        return;
+      }
+      window.__fdgButtonMap[phys] = tgt.slice(0, 256);
+      publish();
+    } catch (e) {}
+  };
+
+  window.__fdgRefreshButtonMapForTest = function () {
+    try {
+      // Device layers are authoritative after reset; presentations only enrich labels
+      if (window.__fdgLastLayers) window.__fdgIngestLayers(window.__fdgLastLayers);
+      else if (window.__fdgLastPresentations) window.__fdgIngestSourceMap(window.__fdgLastPresentations);
+      else publish();
+      return window.__fdgButtonMap || {};
+    } catch (e) { return {}; }
+  };
+})();
+</script>
+
+
+<script>
+(function () {
+  function launch() {
+    try {
+      if (window.fdgWindow && typeof window.fdgWindow.launchEngine === 'function') {
+        window.fdgWindow.launchEngine();
+        return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+  // Capture clicks on Engine launch button
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (!t) return;
+    var btn = t.closest && t.closest('[data-spec="engine-launch-btn"]');
+    if (!btn) return;
+    // Let React onClick run too; also ensure Engine starts
+    setTimeout(launch, 0);
+  }, true);
+  // Intercept assignment to location for flydigi-xhaptics://
+  try {
+    var desc = Object.getOwnPropertyDescriptor(Location.prototype, 'href') ||
+               Object.getOwnPropertyDescriptor(window.location.__proto__, 'href');
+    // Fallback: patch window.location.assign / replace if needed
+    var origAssign = window.location.assign.bind(window.location);
+    window.location.assign = function (url) {
+      if (String(url).indexOf('flydigi-xhaptics://') === 0) {
+        launch();
+        return;
+      }
+      return origAssign(url);
+    };
+  } catch (e) {}
+})();
+</script>
+
+<script>
+window.addEventListener('fdg-stick-shape', function () {
+  try {
+    var panel = document.getElementById('fdg-offline-test-panel');
+    var iframe = panel && panel.querySelector('iframe');
+    if (iframe && iframe.contentWindow) {
+      iframe.contentWindow.postMessage({ type: 'fdg-stick-shape', shape: window.__fdgStickShape || {} }, '*');
+    }
+  } catch (e) {}
+});
+</script>
+<script>
+(function () {
+  try {
+    // Remember SPA path so crash-recovery reload can return near previous screen
+    var save = function () {
+      try { sessionStorage.setItem('fdg-last-path', location.pathname + location.search + location.hash); } catch (e) {}
+    };
+    window.addEventListener('popstate', save);
+    window.addEventListener('hashchange', save);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) save(); });
+    var last = sessionStorage.getItem('fdg-last-path');
+    if (last && last !== '/' && location.pathname === '/' && !sessionStorage.getItem('fdg-restored')) {
+      sessionStorage.setItem('fdg-restored', '1');
+      setTimeout(function () {
+        try { history.replaceState(null, '', last); window.dispatchEvent(new PopStateEvent('popstate')); } catch (e2) {
+          try { location.assign(last); } catch (e3) {}
+        }
+      }, 400);
+    }
+  } catch (e0) {}
+})();
+</script>
+
+<script>
+/* Offline empty-state copy override for 5.1.0.14 home */
+(function(){
+  function applyEmptyCopy(){
+    try {
+      var root = document.querySelector('[data-state="empty"]');
+      if (!root) return;
+      var lang = 'en';
+      try { lang = localStorage.getItem('flydigi:display-language') || localStorage.getItem('i18nextLng') || 'en'; } catch(e) {}
+      var map = {
+        ru: { title: '+ Жду подключения совместимых устройств', desc: '' },
+        en: { title: '+ Waiting for compatible devices', desc: '' },
+        ko: { title: '+ 호환 기기 연결 대기 중', desc: '' },
+        ja: { title: '+ 対応デバイスの接続を待っています', desc: '' },
+        pol: { title: '+ Czekam na kompatybilne urządzenia', desc: '' },
+        'zh-CN': { title: '+ 等待连接兼容设备', desc: '' },
+        'zh-Hans': { title: '+ 等待连接兼容设备', desc: '' },
+        'zh-TW': { title: '+ 等待連接相容裝置', desc: '' },
+        'zh-Hant': { title: '+ 等待連接相容裝置', desc: '' }
+      };
+      var t = map[lang] || map.en;
+      var h2 = root.querySelector('h2');
+      var p = root.querySelector('p');
+      if (h2 && t.title) h2.textContent = t.title;
+      if (p && t.desc === '') p.style.display = 'none';
+      // hide dashed empty icon circle for cleaner offline look optional - keep icon
+    } catch(e) {}
+  }
+  setInterval(function(){ if (!document.hidden && !window.__fdgIdle) applyEmptyCopy(); }, 1500);
+  try {
+    new MutationObserver(function(){ if (!window.__fdgIdle) applyEmptyCopy(); })
+      .observe(document.documentElement, { childList:true, subtree:true });
+  } catch(e) {}
+})();
+</script>
+
+
+<script>
+/* RU overlay for controller/dock namespaces (official 5.1.0.14 has no ru pack) */
+(function(){
+  var RU = {"deviceHome.accessibility.nextDevice": "Следующее устройство", "deviceHome.accessibility.previousDevice": "Предыдущее устройство", "deviceHome.accessibility.user": "Профиль", "deviceHome.actions.addDevice": "Добавить", "deviceHome.actions.connectGuide": "Справка", "deviceHome.actions.delete": "Удалить", "deviceHome.actions.enterOnboard": "Профиль на устройстве", "deviceHome.actions.refresh": "Обновить", "deviceHome.actions.refreshing": "Чтение…", "deviceHome.disconnected": "Не подключён", "deviceHome.empty.description": "Подключите геймпад, док-станцию или клавиатуру Flydigi.", "deviceHome.empty.title": "+ Жду подключения совместимых устройств", "deviceHome.identity.battery": "Батарея {{bar}} {{level}}/10", "deviceHome.identity.batteryLevel": "Батарея {{level}}/10", "deviceHome.identity.firmware": "ПО {{version}}", "deviceHome.identity.protocol": "Протокол G{{global}} · M{{mapping}} · LED{{led}}", "deviceHome.identity.readFailed": "Не удалось прочитать устройство. Повторите.", "deviceHome.identity.reading": "Чтение устройства…", "deviceHome.identity.unknown": "Данные устройства не прочитаны", "deviceHome.identity.unnamed": "Без имени", "deviceHome.page.title": "Устройства", "deviceHome.welcome": "Добро пожаловать!", "deviceHome.waitingDevices": "Жду подключения совместимых устройств", "product_name.f5.130": "VADER 5 Pro", "product_name.f5.144": "VADER 5 Pro DRAGON BALL Z", "product_name.f5.145": "Elysia Elite Gaming Controller", "product_name.k6.149": "APEX 6", "product_name.k6.150": "APEX 6 Pro", "product_name.k6.152": "Apex6 Pro Phantom Blade Zero", "product_name.k6.154": "Honkai: Star Rail Phainon Haptics Elite Controller"};
+  function applyRu(){
+    try {
+      var i18n = window.i18n || window.__i18n || (window.__FDG_I18N && window.__FDG_I18N.i18n);
+      // Try common patterns: store data in i18next
+      var candidates = [];
+      if (window.i18next) candidates.push(window.i18next);
+      if (window.__FDG_I18NEXT) candidates.push(window.__FDG_I18NEXT);
+      document.querySelectorAll('*'); // no-op keep alive
+      // Patch via resource bundle mutation if i18next present
+      candidates.forEach(function(i18){
+        try {
+          if (i18.addResourceBundle) {
+            i18.addResourceBundle('ru', 'controller', RU, true, true);
+            i18.addResourceBundle('ru', 'dock', RU, true, true);
+          }
+        } catch(e) {}
+      });
+      // Also expose for our empty-state script
+      window.__FDG_RU_OVERLAY = RU;
+    } catch(e) {}
+  }
+  setInterval(applyRu, 2000);
+  try { document.addEventListener('DOMContentLoaded', applyRu); } catch(e) {}
+})();
+</script>
+
+</body>
+</html>

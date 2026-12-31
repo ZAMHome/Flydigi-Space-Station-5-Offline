@@ -1,0 +1,76 @@
+{
+  "name": "flydigi-space-station-offline",
+  "version": "1.11.3",
+  "description": "Flydigi Space Station Offline",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win portable",
+    "dist:mac": "electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12",
+    "resedit": "^3.1.1"
+  },
+  "build": {
+    "appId": "local.flydigi.spacestation.offline",
+    "productName": "Flydigi Space Station Offline",
+    "files": [
+      "main.js",
+      "preload-window.js",
+      "index.html",
+      "assets/**/*",
+      "package.json",
+      "keyboard/**/*",
+      "keyboardassets/**/*",
+      "gamepad-test/**/*",
+      "favicon.ico",
+      "README_RU.md",
+      "build/icon.png",
+      "icon.png",
+      "build/icon.ico",
+      "build/icon_*.png",
+      "images/**/*",
+      "ASSET_MANIFEST.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "legalTrademarks": "ZAMHome (FSS5Web fork)",
+      "signAndEditExecutable": false
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "zip",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.utilities",
+      "identity": null,
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "icon": "build/icon.png"
+    },
+    "asar": true,
+    "icon": "build/icon.ico",
+    "executableName": "Flydigi Space Station Offline",
+    "copyright": "ZAMHome (FSS5Web fork)"
+  },
+  "productName": "Flydigi Space Station Offline",
+  "author": "ZAMHome (FSS5Web fork)"
+}
