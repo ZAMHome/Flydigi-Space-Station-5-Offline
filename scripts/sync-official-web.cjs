@@ -51,7 +51,7 @@ function refsFrom(source, currentUrl) {
   return [...found];
 }
 function htmlEntryUrls(html, base) {
-  const out = new Set();
+  const out = new Set(refsFrom(html, base));
   const re = /<[^>]+(?:src|href)\s*=\s*["']([^"']+)["'][^>]*>/gi;
   let m;
   while ((m = re.exec(html))) {
@@ -65,7 +65,7 @@ function htmlEntryUrls(html, base) {
 async function downloadGraph(html, base, outDir, prefix) {
   const queue = htmlEntryUrls(html, base);
   const queued = new Set(queue);
-  const required = new Set(queue);
+  const required = new Set(queue.filter(url => /\.(?:m?js|css|wasm)$/i.test(new URL(url).pathname)));
   const seen = new Set();
   let completed = 0;
   console.log("Starting official asset graph:", base, "initial assets:", queue.length);
