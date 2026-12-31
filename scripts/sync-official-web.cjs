@@ -36,8 +36,9 @@ function refsFrom(source, currentUrl) {
       const raw = match[1];
       if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) continue;
       try {
-        const url = /^(?:assets|images|static)\//.test(raw)
-          ? new URL("/" + raw, new URL(currentUrl).origin)
+        const rootAsset = raw.replace(/^(?:\.\/|\/)/, "");
+        const url = /^(?:assets|images|static)\//.test(rootAsset)
+          ? new URL("/" + rootAsset, new URL(currentUrl).origin)
           : new URL(raw, currentUrl);
         if (url.origin !== new URL(currentUrl).origin || !ASSET_EXT.test(url.pathname)) continue;
         if (!/^\/(?:assets|images|static)\//.test(url.pathname)) continue;
