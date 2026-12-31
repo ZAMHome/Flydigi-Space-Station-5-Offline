@@ -6,6 +6,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
+    "smoke-test": "electron . --fdg-electron-smoke-test",
     "sync:official": "node scripts/sync-official-safe.cjs",
     "dist:win": "electron-builder --win portable --x64",
     "dist:mac": "electron-builder --mac"
