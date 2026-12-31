@@ -1,12 +1,12 @@
 {
   "name": "flydigi-space-station-offline",
-  "version": "1.11.3",
+  "version": "1.12.0",
   "description": "Flydigi Space Station Offline",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win portable",
+    "dist:win": "electron-builder --win portable --x64",
     "dist:mac": "electron-builder --mac"
   },
   "devDependencies": {
@@ -32,7 +32,9 @@
       "build/icon.ico",
       "build/icon_*.png",
       "images/**/*",
-      "ASSET_MANIFEST.json"
+      "ASSET_MANIFEST.json",
+      "offline-ru-overlay.js",
+      "BUILD_INFO.json"
     ],
     "directories": {
       "output": "dist"
