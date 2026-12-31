@@ -249,20 +249,31 @@ function start(){
 }
 try{
  const originalSet=Storage.prototype.setItem;
- const originalGet=Storage.prototype.getItem;
- Storage.prototype.getItem=function(key){if(key===KEY||key==="keyboard.standalone.locale")return "ru";return originalGet.call(this,key)};
  Storage.prototype.setItem=function(key,value){
-  // The offline desktop build is distributed as the Russian edition. Keep
-  // both locale keys aligned even if the upstream app restores its web default.
-  if(key===KEY||key==="keyboard.standalone.locale")value="ru";
   const result=originalSet.call(this,key,value);
-  if(key===KEY||key==="keyboard.standalone.locale"){
-   try{document.documentElement.lang="ru";document.dispatchEvent(new Event("fdg-language-changed"));}catch{}
+  if(key===KEY){
+   try{
+    // Keep the DOM overlay in sync with the language selected in the app.
+    // Never rewrite the user's choice: Russian is the default, not a lock.
+    document.documentElement.lang=String(value||"en");
+    document.dispatchEvent(new Event("fdg-language-changed"));
+   }catch{}
   }
   return result
  };
  const originalRemove=Storage.prototype.removeItem;
- Storage.prototype.removeItem=function(key){const result=originalRemove.call(this,key);if(key===KEY)document.dispatchEvent(new Event("fdg-language-changed"));return result};
+ Storage.prototype.removeItem=function(key){
+  const result=originalRemove.call(this,key);
+  if(key===KEY){
+   try{
+    const lang=originalGetLanguage();
+    document.documentElement.lang=lang;
+    document.dispatchEvent(new Event("fdg-language-changed"));
+   }catch{}
+  }
+  return result
+ };
+ function originalGetLanguage(){return localStorage.getItem(KEY)||"en"}
  document.addEventListener("fdg-language-changed",()=>apply(document.documentElement));
 }catch{}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start,{once:true});else start();
