@@ -11,7 +11,7 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,22 +25,26 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify source files
+      - name: Refresh official Space Station, Keyboard and RU localization
+        run: node scripts/sync-official-web.cjs
+
+      - name: Verify synchronized app resources
         shell: pwsh
         run: |
-          $required = @(
-            "index.html",
-            "main.js",
-            "keyboard/index.html",
-            "keyboard/assets/index-BBTFRQvA.js",
-            "keyboard/assets/index-BOsNFiPc.css",
-            "assets/KeyboardSessionSurface-G-XfNQDL.css"
-          )
-          foreach ($file in $required) {
-            if (!(Test-Path $file)) { throw "Missing required file: $file" }
-          }
+          $info = Get-Content BUILD_INFO.json -Raw | ConvertFrom-Json
+          if (!$info.localizationExtensionVersion) { throw "Localization source version is missing." }
+          if (!$info.keyboardPatchApplied) { throw "The official Keyboard bundle changed; refusing to ship an unpatched build." }
+          if (!(Test-Path "offline-ru-overlay.js")) { throw "Missing Space Station RU fallback overlay." }
+          $station = Get-Content index.html -Raw
+          $stationEntry = [regex]::Match($station, '<script[^>]+type="module"[^>]+src="([^"]+)"').Groups[1].Value.TrimStart('/')
+          if (!$stationEntry -or !(Test-Path $stationEntry)) { throw "Space Station entry bundle is missing." }
+          $keyboard = Get-Content keyboard/index.html -Raw
+          $keyboardEntry = [regex]::Match($keyboard, '<script[^>]+src="([^"]+.js)"').Groups[1].Value.TrimStart('/')
+          if (!$keyboardEntry -or !(Test-Path $keyboardEntry)) { throw "Keyboard entry bundle is missing." }
+          if (!(Test-Path "assets/i18n-UzTGDV__.js") -or !(Test-Path "assets/i18n-TNofTC_w.js")) { throw "Localized Space Station i18n modules are missing." }
+          Write-Host "Official web refresh and RU localization verified. Extension $($info.localizationExtensionVersion)."
 
-      - name: Build Windows portable executable
+      - name: Build Windows x64 portable executable
         run: npm run dist:win
 
       - name: Verify build output
@@ -54,7 +58,7 @@ jobs:
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: Flydigi-Space-Station-Offline-Windows
+          name: Flydigi-Space-Station-Offline-Windows-x64
           path: dist/**/*.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
