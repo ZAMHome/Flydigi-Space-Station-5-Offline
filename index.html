@@ -86,7 +86,7 @@ window.addEventListener('unhandledrejection',function(){setTimeout(function(){va
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <link rel="icon" href="/favicon.ico">
     <title>Flydigi Space Station Offline</title>
-  <script>try{if(!localStorage.getItem('flydigi.web.language'))localStorage.setItem('flydigi.web.language','ru');if(!localStorage.getItem('keyboard.standalone.locale'))localStorage.setItem('keyboard.standalone.locale','ru');document.documentElement.lang=localStorage.getItem('flydigi.web.language')||'ru'}catch(e){}</script><script src='/offline-ru-overlay.js'></script>
+  <script>try{localStorage.setItem('flydigi.web.language','ru');localStorage.setItem('keyboard.standalone.locale','ru');document.documentElement.lang='ru'}catch(e){}</script><script src='/offline-ru-overlay.js'></script>
 <script type="module" crossorigin src="/assets/index-BUzbzKJx.js"></script>
 <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-BCiCTKAo.js">
 <link rel="modulepreload" crossorigin href="/assets/chevron-right-B1KA4MWz.js">
