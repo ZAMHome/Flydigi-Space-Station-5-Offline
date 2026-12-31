@@ -215,9 +215,7 @@ function hideWebRecommendations(root=document){
  for(const el of candidates){
   const txt=(el.innerText||el.textContent||"").replace(/\s+/g," ").trim();
   if(txt.length<260&&/(рекомендуется обновлять|recommended to update|recommended.*update|建议.*更新)/i.test(txt)&&/(веб-приложение|web application|web app|网页版|網頁版)/i.test(txt)){
-   let target=el;
-   for(let n=0;n<2&&target.parentElement&&target.parentElement.textContent.trim().length<280;n++)target=target.parentElement;
-   target.style.setProperty("display","none","important");
+   el.style.setProperty("display","none","important");
   }
  }
 }
