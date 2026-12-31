@@ -159,6 +159,7 @@ const TEXT_RU={
 
  // The contact email is a separate link node in the agreement.
  TEXT_RU["When you have other issues related to complaints, suggestions, or feedback, please contact us via"]="По вопросам, жалобам, предложениям и отзывам обращайтесь к нам по адресу";
+TEXT_RU["网页版尚未开放，请使用桌面版"]="Веб-версия пока недоступна. Пожалуйста, используйте настольную версию.";
 TEXT_RU["X-Haptics and firmware update features are currently supported in the desktop Space Station only. Please download the desktop Space Station."]="Функции X-Haptics и обновления прошивки поддерживаются только в настольной версии Space Station. Пожалуйста, скачайте настольную версию Space Station.";
 TEXT_RU["X-Haptics and"]="X-Haptics и";
 TEXT_RU["firmware update"]="обновление прошивки";
