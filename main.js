@@ -55,6 +55,9 @@ function launchFlydigiEngine() {
 }
 
 
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) app.quit();
+
 let server;
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -1142,10 +1145,12 @@ function startServer() {
       });
     });
 
-    // Use an OS-assigned free port. A stale second FSS5 process or another
-    // local service must not leave startup waiting forever on the old fixed port.
+    // Keep a stable origin so Chromium localStorage/cookies survive app restarts.
+    // A random port creates a new origin on every launch and resets first-run state.
+    // The single-instance lock above prevents a second FSS5 process from racing for this port.
+    const FSS5_PORT = Number(process.env.FSS5_PORT) || 36667;
     server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
+    server.listen(FSS5_PORT, '127.0.0.1', () => {
       server.removeListener('error', reject);
       resolve(server.address().port);
     });
@@ -1540,6 +1545,8 @@ function clearMacQuarantineOnce() {
 }
 
 app.whenReady().then(async () => {
+  if (!gotSingleInstanceLock) return;
+
   // Isolated Electron diagnostic: bypass the Flydigi server, preload and app bundle.
   // Run with: npm run smoke-test
   if (process.argv.includes('--fdg-electron-smoke-test')) {
