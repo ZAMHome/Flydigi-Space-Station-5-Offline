@@ -1030,7 +1030,7 @@ function startServer() {
 
       // Keyboard Space Station: captured offline-compatible API responses.
       if (pathname === '/space-api/space-api/feature-flags' && req.method === 'GET') {
-        return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({}));
+        return send(res, 200, 'application/json; charset=utf-8', JSON.stringify({ data: [] }));
       }
       if (pathname === '/space-api/space-api/kc' && req.method === 'POST') {
         req.resume();
