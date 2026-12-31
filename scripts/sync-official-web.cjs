@@ -208,6 +208,9 @@ async function preserveCustomLocaleAssets() {
   let localKeyboardHtml = keyboardHtml
     .replace(/(["'])\/assets\//g, "$1/keyboard/assets/")
     .replace(/(["'])\/images\//g, "$1/keyboard/images/");
+  if (!/name=["']keyboard-standalone["']/i.test(localKeyboardHtml)) {
+    localKeyboardHtml = localKeyboardHtml.replace(/<head[^>]*>/i, m => m + '<meta name="keyboard-standalone" content="true"/>');
+  }
   if (!localKeyboardHtml.includes("keyboard.standalone.locale")) {
     localKeyboardHtml = localKeyboardHtml.replace(/<head[^>]*>/i, m => m + localeBootstrap);
   }
