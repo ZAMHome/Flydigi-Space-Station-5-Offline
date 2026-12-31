@@ -88,13 +88,7 @@ window.addEventListener('unhandledrejection',function(e){__fdgLog('REJ '+(e.reas
 <link rel="stylesheet" crossorigin href="/assets/index-BneGAxp_.css">
 <link rel="stylesheet" crossorigin href="/assets/apex-BPO4lRRw.css">
 
-<style id="fdg-stick-zone-fix">
-[class*="ZoneMapping"] canvas, [class*="zone-mapping"] canvas,
-[class*="ZoneMapping"] svg, [class*="zone-mapping"] svg,
-[data-spec*="zone"] canvas, [data-spec*="stick-zone"] canvas {
-  max-height: 240px !important; max-width: 100% !important;
-}
-</style>
+
 </head>
   <body>
     <div id="fdg-drag-strip" aria-hidden="true"></div>
@@ -1418,7 +1412,7 @@ window.addEventListener('fdg-stick-shape', function () {
       var root = document.querySelector('[data-state="empty"]');
       if (!root) return;
       var lang = 'en';
-      try { lang = localStorage.getItem('flydigi:display-language') || localStorage.getItem('i18nextLng') || 'en'; } catch(e) {}
+      try { lang = localStorage.getItem('flydigi.web.language') || 'en'; } catch(e) {}
       var map = {
         ru: { title: '+ Жду подключения совместимых устройств', desc: '' },
         en: { title: '+ Waiting for compatible devices', desc: '' },
