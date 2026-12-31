@@ -1407,58 +1407,36 @@ ipcMain.on('fdg-window-close', () => {
   app.on('browser-window-blur', () => setRendererIdle(true));
   app.on('browser-window-focus', () => setRendererIdle(false));
 
-  // Renderer-to-main startup confirmation, with a direct DOM fallback.
-  // The preload IPC can be missed during early React hydration; inspect the
-  // real app mount before showing any diagnostic to the user.
-  let fdgUiMounted = false;
-  ipcMain.on('fdg-ui-mounted', (event) => {
-    if (event.sender === win.webContents) {
-      fdgUiMounted = true;
-      console.log('[fdg-startup-watchdog] renderer reported UI mount');
-    }
-  });
+  // Non-blocking startup diagnostic.
+  // Never show a modal based only on a missed preload IPC: the page may already
+  // be visibly rendered (for example after React mounts before IPC is ready).
+  // A visible DOM is the source of truth; startup diagnostics stay in the log.
   setTimeout(async () => {
-    if (win.isDestroyed() || fdgUiMounted) return;
-    let domState = null;
+    if (win.isDestroyed()) return;
     try {
-      domState = await win.webContents.executeJavaScript(`(() => {
+      const state = await win.webContents.executeJavaScript(`(() => {
         const shell = document.getElementById('root');
         const app = document.getElementById('web-root') || shell;
         if (!shell || !app) return { mounted: false, reason: 'root missing' };
-        const s = getComputedStyle(app), r = app.getBoundingClientRect();
+        const style = getComputedStyle(app), rect = app.getBoundingClientRect();
         const text = (app.innerText || app.textContent || '').trim();
         const visual = !!app.querySelector('img,canvas,svg,video,iframe');
-        return { mounted: s.display !== 'none' && s.visibility !== 'hidden' &&
-          Number(s.opacity) > 0 && r.width > 0 && r.height > 0 &&
-          (text.length >= 2 || visual), text: text.slice(0, 180), width: r.width, height: r.height };
+        return {
+          mounted: style.display !== 'none' && style.visibility !== 'hidden' &&
+            Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0 &&
+            (text.length >= 2 || visual),
+          text: text.slice(0, 180), width: rect.width, height: rect.height
+        };
       })()`, true);
-    } catch (e) {
-      domState = { mounted: false, error: String(e && e.message || e) };
+      if (state && state.mounted) {
+        console.log('[fdg-startup-watchdog] DOM mount verified', state);
+      } else {
+        console.warn('[fdg-startup-watchdog] UI mount not verified; no modal will be shown', state);
+      }
+    } catch (error) {
+      console.warn('[fdg-startup-watchdog] DOM inspection failed; no modal will be shown',
+        String(error && error.message || error));
     }
-    if (win.isDestroyed() || fdgUiMounted || (domState && domState.mounted)) {
-      console.log('[fdg-startup-watchdog] DOM mount verified', domState);
-      return;
-    }
-    const state = {
-      url: (() => { try { return win.webContents.getURL(); } catch (_) { return '(unavailable)'; } })(),
-      loading: (() => { try { return win.webContents.isLoadingMainFrame(); } catch (_) { return '(unavailable)'; } })(),
-      rendererCrashed: (() => { try { return win.webContents.isCrashed(); } catch (_) { return '(unavailable)'; } })(),
-      dom: domState,
-      serverPort: port,
-      rootPath: ROOT,
-      electron: process.versions.electron,
-      chromium: process.versions.chrome
-    };
-    console.error('[fdg-startup-watchdog] UI mount was not verified', state);
-    try { if (!win.isVisible()) win.show(); win.focus(); } catch (_) {}
-    dialog.showMessageBox(win, {
-      type: 'error',
-      title: 'FSS5 Offline — диагностика запуска',
-      message: 'Главный интерфейс не подтвердил видимую отрисовку.',
-      detail: JSON.stringify(state, null, 2),
-      buttons: ['OK'],
-      noLink: true
-    }).catch(err => console.error('[fdg-startup-watchdog] native dialog failed', err));
   }, 20000);
 
   // Main-process fallback: this timer is independent of page load events.
