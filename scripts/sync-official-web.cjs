@@ -29,7 +29,7 @@ async function get(url) {
       const retryable = error?.name === "TimeoutError" ||
         error?.name === "AbortError" ||
         error?.name === "TypeError" ||
-        /HTTP 5\\d\\d/.test(String(error));
+        /HTTP 5\d\d/.test(String(error));
       if (!retryable || attempt === 3) {
         const detailed = new Error("Request failed for " + url + " after " + attempt + " attempt(s): " + String(error?.message || error));
         detailed.name = error?.name || "Error";
