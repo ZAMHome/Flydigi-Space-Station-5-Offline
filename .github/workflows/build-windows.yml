@@ -43,6 +43,7 @@ jobs:
           $stationEntry = [regex]::Match($station, '<script[^>]+type="module"[^>]+src="([^"]+)"').Groups[1].Value.TrimStart('/')
           if (!$stationEntry -or !(Test-Path $stationEntry)) { throw "Space Station entry bundle is missing." }
           $keyboard = Get-Content keyboard/index.html -Raw
+          if ($keyboard -notmatch 'name="keyboard-standalone"') { throw "Keyboard standalone mode marker is missing." }
           $keyboardEntry = [regex]::Match($keyboard, '<script[^>]+src="([^"]+.js)"').Groups[1].Value.TrimStart('/')
           if (!$keyboardEntry -or !(Test-Path $keyboardEntry)) { throw "Keyboard entry bundle is missing." }
           foreach ($module in $info.localizationModules) {
