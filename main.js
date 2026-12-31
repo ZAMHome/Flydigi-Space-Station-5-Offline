@@ -1406,7 +1406,16 @@ ipcMain.on('fdg-window-close', () => {
   // with a native HTML diagnostic page so the user can report the actual state.
   let fdgMainFrameFinished = false;
   let fdgMainFrameFailed = false;
-  win.webContents.on('did-finish-load', () => { fdgMainFrameFinished = true; });
+  // Ignore Electron's initial about:blank completion. Only the actual local app
+  // document counts as a successful startup.
+  win.webContents.on('did-finish-load', () => {
+    let loadedUrl = '';
+    try { loadedUrl = win.webContents.getURL(); } catch (_) {}
+    if (loadedUrl.startsWith('http://127.0.0.1:' + port + '/')) {
+      fdgMainFrameFinished = true;
+      console.log('[fdg-startup-watchdog] local main frame finished:', loadedUrl);
+    }
+  });
   win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
     if (isMainFrame && code !== -3) fdgMainFrameFailed = true;
   });
