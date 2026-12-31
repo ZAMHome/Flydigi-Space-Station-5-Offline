@@ -225,8 +225,20 @@ function hideWebRecommendations(root=document){
 function apply(root=document){translateNode(root);hideWebRecommendations(root)}
 const observer=new MutationObserver(records=>{
  for(const rec of records){
-  if(rec.type==="characterData")apply(rec.target.parentElement||document);
-  for(const n of rec.addedNodes||[])if(n.nodeType===Node.ELEMENT_NODE||n.nodeType===Node.DOCUMENT_FRAGMENT_NODE)apply(n);
+  if(rec.type==="characterData"){
+   apply(rec.target.parentElement||document);
+   continue;
+  }
+  if(rec.type==="childList"){
+   // React frequently appends text nodes after their parent element is already
+   // mounted. Processing only added ELEMENT_NODEs misses those translations.
+   // Re-scan the mutation target so newly inserted text nodes are localized.
+   apply(rec.target&&rec.target.nodeType===Node.TEXT_NODE?(rec.target.parentElement||document):rec.target||document);
+   for(const n of rec.addedNodes||[]){
+    if(n.nodeType===Node.ELEMENT_NODE||n.nodeType===Node.DOCUMENT_FRAGMENT_NODE)apply(n);
+   }
+   continue;
+  }
   if(rec.type==="attributes")apply(rec.target);
  }
 });
