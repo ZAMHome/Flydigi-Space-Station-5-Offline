@@ -378,7 +378,10 @@ async function preserveCustomLocaleAssets() {
     await writeText(path.join(ROOT, "keyboard", "assets", keyboardEntryName), keyboardFile);
     console.log("Applied verified Keyboard localization patch to", keyboardEntryName);
   } else {
-    console.warn("Keyboard bundle changed to", keyboardEntryName, "- kept official JS without applying a stale patch.");
+    throw new Error(
+      "Keyboard bundle changed to " + keyboardEntryName +
+      "; the RU patch was built for index-BBTFRQvA.js. Refusing to produce a partially localized build."
+    );
   }
 
   const extensionContent = await getText(EXT + "/content.js");
