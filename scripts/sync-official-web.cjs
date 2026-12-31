@@ -28,7 +28,7 @@ function refsFrom(source, currentUrl) {
   const patterns = [
     /(?:from\s*|import\s*\(\s*)["']([^"']+)["']/g,
     /url\(\s*["']?([^)"']+)["']?\s*\)/g,
-    /["']((?:\/|\.{1,2}\/)[^"' ]+\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|gif|ico|mp4|webm)(?:\?[^"']*)?)["']/g
+    /["']((?:\/|\.{1,2}\/)?(?:assets|images|static)\/[^"' ]+\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|gif|ico|mp4|webm)(?:\?[^"']*)?)["']/g
   ];
   for (const re of patterns) {
     let match;
@@ -36,7 +36,9 @@ function refsFrom(source, currentUrl) {
       const raw = match[1];
       if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) continue;
       try {
-        const url = new URL(raw, currentUrl);
+        const url = /^(?:assets|images|static)\//.test(raw)
+          ? new URL("/" + raw, new URL(currentUrl).origin)
+          : new URL(raw, currentUrl);
         if (url.origin !== new URL(currentUrl).origin || !ASSET_EXT.test(url.pathname)) continue;
         if (!/^\/(?:assets|images|static)\//.test(url.pathname)) continue;
         url.hash = "";
