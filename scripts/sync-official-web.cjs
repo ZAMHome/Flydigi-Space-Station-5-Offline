@@ -1,0 +1,201 @@
+const fs = require("node:fs/promises");
+const path = require("node:path");
+
+const ROOT = process.cwd();
+const EXT = "https://raw.githubusercontent.com/ZAMHome/Space-Station-5-web-/main/Flydigi-Space-Station-RU-Extension-2.0.0";
+const SITES = {
+  station: "https://space_station.flydigi.com/",
+  keyboard: "https://keyboard.flydigi.com/"
+};
+const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36";
+const ASSET_EXT = /\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|gif|ico|mp4|webm)$/i;
+
+async function get(url) {
+  const response = await fetch(url, { headers: { "user-agent": USER_AGENT, "accept": "*/*" }, redirect: "follow" });
+  if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
+  return response;
+}
+async function getText(url) { return (await get(url)).text(); }
+function safeDestination(baseDir, pathname) {
+  const clean = decodeURIComponent(pathname).replace(/^\/+/, "");
+  const dest = path.resolve(baseDir, clean);
+  const rel = path.relative(baseDir, dest);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) throw new Error("Unsafe asset path: " + pathname);
+  return dest;
+}
+function refsFrom(source, currentUrl) {
+  const found = new Set();
+  const patterns = [
+    /(?:from\s*|import\s*\(\s*)["']([^"']+)["']/g,
+    /url\(\s*["']?([^)"']+)["']?\s*\)/g,
+    /["']((?:\/|\.{1,2}\/)[^"' ]+\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|gif|ico|mp4|webm)(?:\?[^"']*)?)["']/g
+  ];
+  for (const re of patterns) {
+    let match;
+    while ((match = re.exec(source))) {
+      const raw = match[1];
+      if (!raw || raw.startsWith("data:") || raw.startsWith("blob:")) continue;
+      try {
+        const url = new URL(raw, currentUrl);
+        if (url.origin !== new URL(currentUrl).origin || !ASSET_EXT.test(url.pathname)) continue;
+        if (!/^\/(?:assets|images|static)\//.test(url.pathname)) continue;
+        url.hash = "";
+        found.add(url.href);
+      } catch {}
+    }
+  }
+  return [...found];
+}
+function htmlEntryUrls(html, base) {
+  const out = new Set();
+  const re = /<(?:script|link)\b[^>]*(?:src|href)\s*=\s*["']([^"']+)["'][^>]*>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    try {
+      const u = new URL(m[1], base);
+      if (u.origin === new URL(base).origin && ASSET_EXT.test(u.pathname) && /^\/(?:assets|images|static)\//.test(u.pathname)) out.add(u.href);
+    } catch {}
+  }
+  return [...out];
+}
+async function downloadGraph(html, base, outDir, prefix) {
+  const queue = htmlEntryUrls(html, base);
+  const seen = new Set();
+  while (queue.length) {
+    const url = queue.shift();
+    if (seen.has(url)) continue;
+    seen.add(url);
+    const parsed = new URL(url);
+    const dest = safeDestination(outDir, prefix + parsed.pathname);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    const response = await get(url);
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (!buffer.length) throw new Error("Empty asset: " + url);
+    await fs.writeFile(dest, buffer);
+    const type = (response.headers.get("content-type") || "").toLowerCase();
+    if (/javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname)) {
+      const source = buffer.toString("utf8");
+      for (const ref of refsFrom(source, url)) if (!seen.has(ref)) queue.push(ref);
+    }
+    if (seen.size % 25 === 0) console.log("Downloaded", seen.size, "assets for", base);
+  }
+  console.log("Downloaded", seen.size, "official assets from", base);
+  return seen;
+}
+function externalHeadTags(html) {
+  const tags = [];
+  const re = /<(?:script|link)\b[^>]*>/gi;
+  let m;
+  while ((m = re.exec(html))) {
+    const tag = m[0];
+    if (/^<script\b/i.test(tag) && /\btype=["']module["']/i.test(tag) && /\bsrc=/i.test(tag)) tags.push(tag);
+    else if (/^<link\b/i.test(tag) && /\brel=["'](?:modulepreload|stylesheet)["']/i.test(tag)) tags.push(tag);
+  }
+  return [...new Set(tags)];
+}
+function replaceExternalHead(existing, official) {
+  const clean = existing
+    .replace(/<script\b(?=[^>]*\btype=["']module["'])(?=[^>]*\bsrc=)[^>]*>\s*<\/script>/gi, "")
+    .replace(/<link\b(?=[^>]*\brel=["'](?:modulepreload|stylesheet)["'])[^>]*>/gi, "");
+  const tags = externalHeadTags(official).join("\n");
+  if (!tags) throw new Error("Official Space Station page has no module entry point or stylesheets.");
+  return clean.replace(/<\/head>/i, "\n" + tags + "\n</head>");
+}
+function extractObject(source, name) {
+  const marker = "const " + name + "={";
+  const start = source.indexOf(marker);
+  if (start < 0) throw new Error("Could not locate " + name + " dictionary in localization source.");
+  const open = source.indexOf("{", start);
+  let depth = 0, quote = null, escaped = false;
+  for (let i = open; i < source.length; i++) {
+    const c = source[i];
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (c === "\\") escaped = true;
+      else if (c === quote) quote = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === "\`") { quote = c; continue; }
+    if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) return source.slice(open, i + 1);
+  }
+  throw new Error("Unterminated " + name + " dictionary.");
+}
+async function writeText(file, text) {
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, text, "utf8");
+}
+
+(async () => {
+  const stationHtml = await getText(SITES.station);
+  const keyboardHtml = await getText(SITES.keyboard);
+  const stationDir = path.join(ROOT, "assets");
+  const keyboardAssetsDir = path.join(ROOT, "keyboard", "assets");
+  await fs.rm(stationDir, { recursive: true, force: true });
+  await fs.rm(keyboardAssetsDir, { recursive: true, force: true });
+  await fs.mkdir(stationDir, { recursive: true });
+  await fs.mkdir(keyboardAssetsDir, { recursive: true });
+
+  await downloadGraph(stationHtml, SITES.station, ROOT, "");
+  await downloadGraph(keyboardHtml, SITES.keyboard, ROOT, "keyboard");
+
+  const stationIndex = await fs.readFile(path.join(ROOT, "index.html"), "utf8");
+  await writeText(path.join(ROOT, "index.html"), replaceExternalHead(stationIndex, stationHtml));
+
+  const localeBootstrap = '<script>try{if(!localStorage.getItem("keyboard.standalone.locale"))localStorage.setItem("keyboard.standalone.locale","ru");document.documentElement.lang=localStorage.getItem("keyboard.standalone.locale")||"ru"}catch(e){}</script>';
+  let localKeyboardHtml = keyboardHtml
+    .replace(/(["'])\/assets\//g, "$1/keyboard/assets/")
+    .replace(/(["'])\/images\//g, "$1/keyboard/images/");
+  if (!localKeyboardHtml.includes("keyboard.standalone.locale")) {
+    localKeyboardHtml = localKeyboardHtml.replace(/<head[^>]*>/i, m => m + localeBootstrap);
+  }
+  await writeText(path.join(ROOT, "keyboard", "index.html"), localKeyboardHtml);
+
+  const manifest = JSON.parse(await getText(EXT + "/manifest.json"));
+  const runtime = await getText(EXT + "/patched/i18n-runtime.js");
+  const controller = await getText(EXT + "/patched/i18n-controller.js");
+  const keyboardPatch = await getText(EXT + "/patched/keyboard-index.js");
+  const runtimeFile = runtime.replaceAll("https://space_station.flydigi.com/assets/", "/assets/");
+  const controllerFile = controller
+    .replaceAll("https://space_station.flydigi.com/assets/", "/assets/")
+    .replaceAll("./i18n-runtime.js", "./i18n-UzTGDV__.js");
+  const keyboardFile = keyboardPatch
+    .replaceAll("https://keyboard.flydigi.com/assets/", "/keyboard/assets/")
+    .replaceAll("https://space_station.flydigi.com/assets/", "/assets/");
+  await writeText(path.join(ROOT, "assets", "i18n-UzTGDV__.js"), runtimeFile);
+  await writeText(path.join(ROOT, "assets", "i18n-TNofTC_w.js"), controllerFile);
+
+  const keyboardEntry = /<script\b[^>]*\bsrc=["']([^"']+\.js)["'][^>]*>/i.exec(keyboardHtml)?.[1] || "";
+  const keyboardEntryName = path.posix.basename(new URL(keyboardEntry, SITES.keyboard).pathname);
+  if (keyboardEntryName === "index-BBTFRQvA.js") {
+    await writeText(path.join(ROOT, "keyboard", "assets", keyboardEntryName), keyboardFile);
+    console.log("Applied verified Keyboard localization patch to", keyboardEntryName);
+  } else {
+    console.warn("Keyboard bundle changed to", keyboardEntryName, "- kept official JS without applying a stale patch.");
+  }
+
+  const extensionContent = await getText(EXT + "/content.js");
+  const newDictionary = extractObject(extensionContent, "TEXT_RU");
+  const overlayPath = path.join(ROOT, "offline-ru-overlay.js");
+  let overlay = await fs.readFile(overlayPath, "utf8");
+  const overlayDictionary = extractObject(overlay, "TEXT_RU");
+  overlay = overlay.replace(overlayDictionary, newDictionary);
+  await writeText(overlayPath, overlay);
+
+  const buildInfo = {
+    generatedAt: new Date().toISOString(),
+    spaceStationUrl: SITES.station,
+    keyboardUrl: SITES.keyboard,
+    localizationExtensionVersion: manifest.version,
+    spaceStationEntry: externalHeadTags(stationHtml).find(x => /<script/i.test(x)) || null,
+    keyboardEntry: keyboardEntryName,
+    keyboardPatchApplied: keyboardEntryName === "index-BBTFRQvA.js",
+    localizationModules: ["assets/i18n-UzTGDV__.js", "assets/i18n-TNofTC_w.js"],
+    notes: "Official web assets refreshed at build time; RU patches sourced from the ZAMHome localization extension."
+  };
+  await writeText(path.join(ROOT, "BUILD_INFO.json"), JSON.stringify(buildInfo, null, 2) + "\n");
+  console.log("Official web assets and localization refreshed successfully. Extension:", manifest.version);
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
