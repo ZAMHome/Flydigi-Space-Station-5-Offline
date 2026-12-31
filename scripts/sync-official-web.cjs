@@ -82,7 +82,7 @@ async function downloadGraph(html, base, outDir, prefix) {
         try {
           response = await get(url);
         } catch (error) {
-          if (!required.has(url) && /HTTP 404/.test(String(error))) {
+          if ((!required.has(url) || /\/(?:locales|configs)\//i.test(parsed.pathname)) && /HTTP 404/.test(String(error))) {
             console.warn("Skipping optional resource not published by Flydigi:", parsed.pathname);
             completed++;
             continue;
