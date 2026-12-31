@@ -140,12 +140,29 @@ function externalHeadTags(html) {
   return [...new Set(tags)];
 }
 function replaceExternalHead(existing, official) {
-  const clean = existing
+  const tags = externalHeadTags(official);
+  const entry = tags.find(tag => /^<script\b/i.test(tag));
+  const headAssets = tags.filter(tag => /^<link\b/i.test(tag));
+  if (!entry || !headAssets.some(tag => /rel=["']stylesheet["']/i.test(tag))) {
+    throw new Error("Official Space Station page has no module entry point or stylesheet.");
+  }
+
+  // Keep preload/styles in <head>, but run React only after the body and #root
+  // have been parsed. This also neutralizes an accidental async module tag.
+  const safeEntry = entry
+    .replace(/\sasync(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/i, "")
+    .replace(/\sdefer(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/i, "");
+  let clean = existing
     .replace(/<script\b(?=[^>]*\btype=["']module["'])(?=[^>]*\bsrc=)[^>]*>\s*<\/script>/gi, "")
     .replace(/<link\b(?=[^>]*\brel=["'](?:modulepreload|stylesheet)["'])[^>]*>/gi, "");
-  const tags = externalHeadTags(official).join("\n");
-  if (!tags) throw new Error("Official Space Station page has no module entry point or stylesheets.");
-  return clean.replace(/<\/head>/i, "\n" + tags + "\n</head>");
+  if (!/<div\s+id=["']root["']\s*>\s*<\/div>/i.test(clean)) {
+    throw new Error("Offline shell is missing the React #root container.");
+  }
+  clean = clean.replace(/<\/head>/i, "\n" + headAssets.join("\n") + "\n</head>");
+  if (!/<body\b/i.test(clean) || !/<\/body>/i.test(clean)) {
+    throw new Error("Offline shell has no complete body element.");
+  }
+  return clean.replace(/<\/body>/i, "\n" + safeEntry + "\n</body>");
 }
 function extractObject(source, name) {
   const marker = "const " + name + "={";
