@@ -1401,6 +1401,38 @@ ipcMain.on('fdg-window-close', () => {
   app.on('browser-window-blur', () => setRendererIdle(true));
   app.on('browser-window-focus', () => setRendererIdle(false));
 
+  // Main-process fallback: this timer is independent of page load events.
+  // If Chromium never finishes loading the local page, replace the black screen
+  // with a native HTML diagnostic page so the user can report the actual state.
+  let fdgMainFrameFinished = false;
+  let fdgMainFrameFailed = false;
+  win.webContents.on('did-finish-load', () => { fdgMainFrameFinished = true; });
+  win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
+    if (isMainFrame && code !== -3) fdgMainFrameFailed = true;
+  });
+  setTimeout(() => {
+    if (win.isDestroyed() || fdgMainFrameFinished) return;
+    const state = {
+      url: (() => { try { return win.webContents.getURL(); } catch (_) { return '(unavailable)'; } })(),
+      loading: (() => { try { return win.webContents.isLoadingMainFrame(); } catch (_) { return '(unavailable)'; } })(),
+      failed: fdgMainFrameFailed,
+      serverPort: port,
+      rootPath: ROOT,
+      platform: process.platform,
+      electron: process.versions.electron,
+      chromium: process.versions.chrome
+    };
+    console.error('[fdg-startup-watchdog] Main frame did not finish loading', state);
+    const safe = JSON.stringify(state, null, 2).replace(/</g, '\\u003c');
+    const html = '<!doctype html><meta charset="utf-8"><title>FSS5 startup diagnostic</title>' +
+      '<style>body{margin:0;padding:32px;background:#111722;color:#edf2f7;font:14px/1.55 system-ui}h1{font-size:22px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080c12;padding:18px;border-radius:8px;color:#dbeafe}</style>' +
+      '<h1>FSS5 Offline — локальная страница не загрузилась</h1>' +
+      '<p>Главное окно Electron не получило событие завершения загрузки за 15 секунд. Ниже состояние процесса и локального сервера.</p><pre>' + safe + '</pre>';
+    win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html)).catch(err => {
+      console.error('[fdg-startup-watchdog] Could not show fallback page', err);
+    });
+  }, 15000);
+
   // Renderer-side blank-screen watchdog. This is injected by Electron itself,
   // so it still works when the page's inline/module JavaScript fails to execute.
   win.webContents.on('did-fail-load', (_event, code, description, url, isMainFrame) => {
