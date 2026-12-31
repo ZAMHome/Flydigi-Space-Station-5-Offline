@@ -24,7 +24,6 @@
       "assets/**/*",
       "package.json",
       "keyboard/**/*",
-      "keyboardassets/**/*",
       "gamepad-test/**/*",
       "favicon.ico",
       "README_RU.md",
