@@ -221,11 +221,11 @@ async function preserveCustomLocaleAssets() {
   if (!stationEntrySrc) throw new Error("Could not identify the official Space Station entry bundle.");
   const stationEntryUrl = new URL(stationEntrySrc, SITES.station).href;
   const stationEntrySource = await getText(stationEntryUrl);
-  const i18nNames = [...new Set([...stationEntrySource.matchAll(/from["']\.\\/(i18n-[^"']+\.js)["']/g)].map(match => match[1]))];
+  const i18nNames = [...new Set([...stationEntrySource.matchAll(/from["']\.\/(i18n-[^"']+\.js)["']/g)].map(match => match[1]))];
   if (i18nNames.length < 2) throw new Error("The current Space Station entry bundle no longer exposes the two expected i18n modules; localization patch must be reviewed.");
   const i18nSources = await Promise.all(i18nNames.map(name => getText(new URL("assets/" + name, SITES.station).href)));
   const runtimeIndex = i18nSources.findIndex(source => source.includes("createContext") && source.includes("useTranslation"));
-  const controllerIndex = i18nSources.findIndex((source, index) => index !== runtimeIndex && /from["']\.\\/i18n-[^"']+\.js["']/.test(source));
+  const controllerIndex = i18nSources.findIndex((source, index) => index !== runtimeIndex && /from["']\.\/i18n-[^"']+\.js["']/.test(source));
   if (runtimeIndex < 0 || controllerIndex < 0) throw new Error("Could not safely match localization patches to the current i18n module roles.");
   const runtimeName = i18nNames[runtimeIndex];
   const controllerName = i18nNames[controllerIndex];
