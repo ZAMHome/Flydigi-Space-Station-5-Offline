@@ -1401,6 +1401,38 @@ ipcMain.on('fdg-window-close', () => {
   app.on('browser-window-blur', () => setRendererIdle(true));
   app.on('browser-window-focus', () => setRendererIdle(false));
 
+  // Renderer-to-main startup confirmation. Unlike did-finish-load, this confirms
+  // that the React root actually received UI nodes. A native dialog is used for
+  // diagnostics so it remains visible even if Chromium's renderer is black/frozen.
+  let fdgUiMounted = false;
+  ipcMain.on('fdg-ui-mounted', (event) => {
+    if (event.sender === win.webContents) {
+      fdgUiMounted = true;
+      console.log('[fdg-startup-watchdog] renderer reported UI mount');
+    }
+  });
+  setTimeout(() => {
+    if (win.isDestroyed() || fdgUiMounted) return;
+    const state = {
+      url: (() => { try { return win.webContents.getURL(); } catch (_) { return '(unavailable)'; } })(),
+      loading: (() => { try { return win.webContents.isLoadingMainFrame(); } catch (_) { return '(unavailable)'; } })(),
+      rendererCrashed: (() => { try { return win.webContents.isCrashed(); } catch (_) { return '(unavailable)'; } })(),
+      serverPort: port,
+      rootPath: ROOT,
+      electron: process.versions.electron,
+      chromium: process.versions.chrome
+    };
+    console.error('[fdg-startup-watchdog] UI mount was not reported', state);
+    dialog.showMessageBox({
+      type: 'error',
+      title: 'FSS5 Offline — диагностика запуска',
+      message: 'Главный интерфейс не сообщил о завершении отрисовки.',
+      detail: JSON.stringify(state, null, 2) + '\\n\\nСделайте скриншот этого окна и пришлите его.',
+      buttons: ['OK'],
+      noLink: true
+    }).catch(err => console.error('[fdg-startup-watchdog] native dialog failed', err));
+  }, 20000);
+
   // Main-process fallback: this timer is independent of page load events.
   // If Chromium never finishes loading the local page, replace the black screen
   // with a native HTML diagnostic page so the user can report the actual state.
