@@ -41,7 +41,9 @@ jobs:
           $keyboard = Get-Content keyboard/index.html -Raw
           $keyboardEntry = [regex]::Match($keyboard, '<script[^>]+src="([^"]+.js)"').Groups[1].Value.TrimStart('/')
           if (!$keyboardEntry -or !(Test-Path $keyboardEntry)) { throw "Keyboard entry bundle is missing." }
-          if (!(Test-Path "assets/i18n-UzTGDV__.js") -or !(Test-Path "assets/i18n-TNofTC_w.js")) { throw "Localized Space Station i18n modules are missing." }
+          foreach ($module in $info.localizationModules) {
+            if (!(Test-Path $module)) { throw "Localized Space Station i18n module is missing: $module" }
+          }
           Write-Host "Official web refresh and RU localization verified. Extension $($info.localizationExtensionVersion)."
 
       - name: Build Windows x64 portable executable
