@@ -65,40 +65,55 @@ async function downloadGraph(html, base, outDir, prefix) {
   const queue = htmlEntryUrls(html, base);
   const required = new Set(queue);
   const seen = new Set();
-  while (queue.length) {
-    const url = queue.shift();
-    if (seen.has(url)) continue;
-    seen.add(url);
-    const parsed = new URL(url);
-    const dest = safeDestination(outDir, prefix + parsed.pathname);
-    await fs.mkdir(path.dirname(dest), { recursive: true });
-    let response;
-    try {
-      response = await get(url);
-    } catch (error) {
-      if (!required.has(url) && /HTTP 404/.test(String(error))) {
-        console.warn("Skipping optional resource not published by Flydigi:", parsed.pathname);
-        continue;
+  let nextIndex = 0;
+  let completed = 0;
+  let failure = null;
+  async function worker() {
+    while (!failure) {
+      const url = queue[nextIndex++];
+      if (!url) return;
+      if (seen.has(url)) continue;
+      seen.add(url);
+      const parsed = new URL(url);
+      const dest = safeDestination(outDir, prefix + parsed.pathname);
+      try {
+        await fs.mkdir(path.dirname(dest), { recursive: true });
+        let response;
+        try {
+          response = await get(url);
+        } catch (error) {
+          if (!required.has(url) && /HTTP 404/.test(String(error))) {
+            console.warn("Skipping optional resource not published by Flydigi:", parsed.pathname);
+            completed++;
+            continue;
+          }
+          throw error;
+        }
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (!buffer.length) throw new Error("Empty asset: " + url);
+        const type = (response.headers.get("content-type") || "").toLowerCase();
+        const isTextAsset = /javascript|ecmascript|text\\/css/.test(type) || /\\.(?:m?js|css)$/i.test(parsed.pathname);
+        const source = isTextAsset ? buffer.toString("utf8") : null;
+        const localSource = prefix === "keyboard" && source !== null
+          ? rewriteKeyboardAssetPaths(source)
+          : source;
+        await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
+        if (source !== null) {
+          for (const ref of refsFrom(source, url)) {
+            if (/\\.(?:m?js|css|wasm|woff2?|ttf)(?:\\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
+            if (!seen.has(ref)) queue.push(ref);
+          }
+        }
+        completed++;
+        if (completed % 25 === 0) console.log("Downloaded", completed, "assets for", base, "(queued:", queue.length, ")");
+      } catch (error) {
+        failure = error;
       }
-      throw error;
     }
-    const buffer = Buffer.from(await response.arrayBuffer());
-    if (!buffer.length) throw new Error("Empty asset: " + url);
-    const type = (response.headers.get("content-type") || "").toLowerCase();
-    const isTextAsset = /javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname);
-    const source = isTextAsset ? buffer.toString("utf8") : null;
-    const localSource = prefix === "keyboard" && source !== null
-      ? rewriteKeyboardAssetPaths(source)
-      : source;
-    await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
-    if (source !== null) {
-      for (const ref of refsFrom(source, url)) {
-        if (/\.(?:m?js|css|wasm|woff2?|ttf)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
-        if (!seen.has(ref)) queue.push(ref);
-      }
-    }
-    if (seen.size % 25 === 0) console.log("Downloaded", seen.size, "assets for", base);
   }
+  const workers = Math.min(12, Math.max(1, queue.length));
+  await Promise.all(Array.from({ length: workers }, () => worker()));
+  if (failure) throw failure;
   console.log("Downloaded", seen.size, "official assets from", base);
   return seen;
 }
