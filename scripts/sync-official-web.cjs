@@ -92,7 +92,10 @@ async function downloadGraph(html, base, outDir, prefix) {
       : source;
     await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
     if (source !== null) {
-      for (const ref of refsFrom(source, url)) if (!seen.has(ref)) queue.push(ref);
+      for (const ref of refsFrom(source, url)) {
+        if (/\.(?:m?js|css|wasm|json|woff2?|ttf)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
+        if (!seen.has(ref)) queue.push(ref);
+      }
     }
     if (seen.size % 25 === 0) console.log("Downloaded", seen.size, "assets for", base);
   }
