@@ -39,10 +39,10 @@ async function assertLocalReference(raw, originFile, counts) {
   }
 
   const stationHtml = await fs.readFile(path.join(ROOT, "index.html"), "utf8");
-  const rootMatch = /<div\\s+id=["']root["']\\s*>\\s*<\\/div>/i.exec(stationHtml);
-  const entryMatch = /<script\\b[^>]*\\btype=["']module["'][^>]*\\bsrc=["'][^"']+["'][^>]*>/i.exec(stationHtml);
-  const bodyStart = stationHtml.search(/<body\\b/i);
-  const bodyEnd = stationHtml.search(/<\\/body>/i);
+  const rootMatch = /<div\s+id=["']root["']\s*>\s*<\/div>/i.exec(stationHtml);
+  const entryMatch = /<script\b[^>]*\btype=["']module["'][^>]*\bsrc=["'][^"']+["'][^>]*>/i.exec(stationHtml);
+  const bodyStart = stationHtml.search(/<body\b/i);
+  const bodyEnd = stationHtml.search(/<\/body>/i);
   if (!rootMatch || !entryMatch || bodyStart < 0 || bodyEnd < 0) {
     throw new Error("Space Station HTML is missing #root, its module entry, or a complete body.");
   }
@@ -51,7 +51,7 @@ async function assertLocalReference(raw, originFile, counts) {
   if (rootIndex < bodyStart || rootIndex > bodyEnd || entryIndex < rootIndex || entryIndex > bodyEnd) {
     throw new Error("React module entry must appear after #root and before </body>.");
   }
-  if (/\\basync\\b/i.test(entryMatch[0])) {
+  if (/\basync\b/i.test(entryMatch[0])) {
     throw new Error("React module entry must not be async.");
   }
   for (const root of ["assets", "keyboard/assets"]) {
