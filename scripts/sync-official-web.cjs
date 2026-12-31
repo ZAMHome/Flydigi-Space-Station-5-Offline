@@ -155,15 +155,27 @@ async function writeText(file, text) {
   const runtime = await getText(EXT + "/patched/i18n-runtime.js");
   const controller = await getText(EXT + "/patched/i18n-controller.js");
   const keyboardPatch = await getText(EXT + "/patched/keyboard-index.js");
+  const stationEntrySrc = /<script\\b[^>]*\\btype=["']module["'][^>]*\\bsrc=["']([^"']+)["'][^>]*>/i.exec(stationHtml)?.[1];
+  if (!stationEntrySrc) throw new Error("Could not identify the official Space Station entry bundle.");
+  const stationEntryUrl = new URL(stationEntrySrc, SITES.station).href;
+  const stationEntrySource = await getText(stationEntryUrl);
+  const i18nNames = [...new Set([...stationEntrySource.matchAll(/from["']\\.\\/(i18n-[^"']+\\.js)["']/g)].map(match => match[1]))];
+  if (i18nNames.length < 2) throw new Error("The current Space Station entry bundle no longer exposes the two expected i18n modules; localization patch must be reviewed.");
+  const i18nSources = await Promise.all(i18nNames.map(name => getText(new URL("assets/" + name, SITES.station).href)));
+  const runtimeIndex = i18nSources.findIndex(source => source.includes("createContext") && source.includes("useTranslation"));
+  const controllerIndex = i18nSources.findIndex((source, index) => index !== runtimeIndex && /from["']\\.\\/i18n-[^"']+\\.js["']/.test(source));
+  if (runtimeIndex < 0 || controllerIndex < 0) throw new Error("Could not safely match localization patches to the current i18n module roles.");
+  const runtimeName = i18nNames[runtimeIndex];
+  const controllerName = i18nNames[controllerIndex];
   const runtimeFile = runtime.replaceAll("https://space_station.flydigi.com/assets/", "/assets/");
   const controllerFile = controller
     .replaceAll("https://space_station.flydigi.com/assets/", "/assets/")
-    .replaceAll("./i18n-runtime.js", "./i18n-UzTGDV__.js");
+    .replaceAll("./i18n-runtime.js", "./" + runtimeName);
   const keyboardFile = keyboardPatch
     .replaceAll("https://keyboard.flydigi.com/assets/", "/keyboard/assets/")
     .replaceAll("https://space_station.flydigi.com/assets/", "/assets/");
-  await writeText(path.join(ROOT, "assets", "i18n-UzTGDV__.js"), runtimeFile);
-  await writeText(path.join(ROOT, "assets", "i18n-TNofTC_w.js"), controllerFile);
+  await writeText(path.join(ROOT, "assets", runtimeName), runtimeFile);
+  await writeText(path.join(ROOT, "assets", controllerName), controllerFile);
 
   const keyboardEntry = /<script\b[^>]*\bsrc=["']([^"']+\.js)["'][^>]*>/i.exec(keyboardHtml)?.[1] || "";
   const keyboardEntryName = path.posix.basename(new URL(keyboardEntry, SITES.keyboard).pathname);
@@ -190,7 +202,7 @@ async function writeText(file, text) {
     spaceStationEntry: externalHeadTags(stationHtml).find(x => /<script/i.test(x)) || null,
     keyboardEntry: keyboardEntryName,
     keyboardPatchApplied: keyboardEntryName === "index-BBTFRQvA.js",
-    localizationModules: ["assets/i18n-UzTGDV__.js", "assets/i18n-TNofTC_w.js"],
+    localizationModules: ["assets/" + runtimeName, "assets/" + controllerName],
     notes: "Official web assets refreshed at build time; RU patches sourced from the ZAMHome localization extension."
   };
   await writeText(path.join(ROOT, "BUILD_INFO.json"), JSON.stringify(buildInfo, null, 2) + "\n");
