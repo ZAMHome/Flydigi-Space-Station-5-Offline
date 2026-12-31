@@ -1430,7 +1430,7 @@ ipcMain.on('fdg-window-close', () => {
           mounted: style.display !== 'none' && style.visibility !== 'hidden' &&
             Number(style.opacity) > 0 && rect.width > 0 && rect.height > 0 &&
             (text.length >= 2 || visual),
-          text: text.slice(0, 180), width: rect.width, height: rect.height
+          textLength: text.length, width: rect.width, height: rect.height
         };
       })()`, true);
       if (state && state.mounted) {
