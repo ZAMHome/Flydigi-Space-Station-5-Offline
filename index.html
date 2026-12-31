@@ -7,7 +7,7 @@ window.addEventListener('error',function(e){__fdgLog('ERR '+e.message+' @ '+(e.f
 window.addEventListener('unhandledrejection',function(e){__fdgLog('REJ '+(e.reason&&(e.reason.stack||e.reason.message||e.reason)));});
 window.__fdgVisibleBootDiagnostic=function(){
  try{
-  var root=document.getElementById('root');
+  var root=(document.getElementById('web-root') || document.getElementById('root'));
   if(root&&root.childElementCount>0)return;
   var old=document.getElementById('fdg-boot-diagnostic');
   if(old)return;
@@ -22,10 +22,10 @@ window.__fdgVisibleBootDiagnostic=function(){
   panel.append(title,note,info);document.body.appendChild(panel);
  }catch(e){try{__fdgLog('DIAGNOSTIC_PANEL_ERROR '+e);}catch(_){}}
 };
-window.addEventListener('load',function(){setTimeout(function(){var r=document.getElementById('root');if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},12000);},{once:true});
-window.addEventListener('error',function(){setTimeout(function(){var r=document.getElementById('root');if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},0);});
-window.addEventListener('unhandledrejection',function(){setTimeout(function(){var r=document.getElementById('root');if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},0);});
-(function(){var original=Document.prototype.getElementById;Document.prototype.getElementById=function(id){var node=original.call(this,id);if(id==='root'){try{__fdgLog('ROOT_LOOKUP found='+(!!node)+' nodeType='+(node&&node.nodeType)+' readyState='+document.readyState+' body='+(!!document.body)+' url='+location.href);}catch(e){}}return node;};})();
+window.addEventListener('load',function(){setTimeout(function(){var r=(document.getElementById('web-root') || document.getElementById('root'));if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},12000);},{once:true});
+window.addEventListener('error',function(){setTimeout(function(){var r=(document.getElementById('web-root') || document.getElementById('root'));if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},0);});
+window.addEventListener('unhandledrejection',function(){setTimeout(function(){var r=(document.getElementById('web-root') || document.getElementById('root'));if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},0);});
+(function(){var original=Document.prototype.getElementById;Document.prototype.getElementById=function(id){var node=original.call(this,id);if(id==='root'||id==='web-root'){try{__fdgLog('ROOT_LOOKUP found='+(!!node)+' nodeType='+(node&&node.nodeType)+' readyState='+document.readyState+' body='+(!!document.body)+' url='+location.href);}catch(e){}}return node;};})();
 </script>
 
 <script>
