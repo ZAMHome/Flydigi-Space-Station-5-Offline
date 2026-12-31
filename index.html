@@ -1,32 +1,7 @@
 <!doctype html>
 <html lang="zh-Hans">
-  <head><script>
-window.__fdgBootLog=[];
-function __fdgLog(m){try{window.__fdgBootLog.push(String(m));console.error('[fdg-boot]',m);}catch(x){}}
-window.addEventListener('error',function(e){__fdgLog('ERR '+e.message+' @ '+(e.filename||'')+':'+e.lineno+'\n'+(e.error&&e.error.stack||''));});
-window.addEventListener('unhandledrejection',function(e){__fdgLog('REJ '+(e.reason&&(e.reason.stack||e.reason.message||e.reason)));});
-window.__fdgVisibleBootDiagnostic=function(){
- try{
-  var root=(document.getElementById('web-root') || document.getElementById('root'));
-  if(root&&root.childElementCount>0)return;
-  var old=document.getElementById('fdg-boot-diagnostic');
-  if(old)return;
-  var panel=document.createElement('div');panel.id='fdg-boot-diagnostic';
-  panel.style.cssText='position:fixed;inset:48px 24px 24px;z-index:2147483645;background:#111722;color:#e8edf5;border:1px solid #53627a;border-radius:12px;padding:22px;overflow:auto;font:14px/1.5 system-ui,Segoe UI,sans-serif;box-shadow:0 12px 48px #000b';
-  var title=document.createElement('h2');title.textContent='FSS5 Offline — запуск интерфейса не завершён';title.style.cssText='margin:0 0 12px;font-size:20px';
-  var note=document.createElement('p');note.textContent='Диагностика запуска. Это не ошибка перевода: основной интерфейс ещё не создал React-разметку.';note.style.cssText='margin:0 0 14px;color:#b9c5d6';
-  var info=document.createElement('pre');info.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;background:#080c12;padding:14px;border-radius:8px;color:#d9e2f0';
-  var resources=[];try{resources=performance.getEntriesByType('resource').filter(function(x){return /\\.m?js(?:[?#]|$)/i.test(x.name)}).slice(-24).map(function(x){return x.name+' ('+Math.round(x.duration)+' ms)'});}catch(e){}
-  var logs=(window.__fdgBootLog||[]).slice(-30);
-  info.textContent='URL: '+location.href+'\\nreadyState: '+document.readyState+'\\nroot найден: '+!!root+'\\nroot children: '+(root?root.childElementCount:'—')+'\\n\\nBOOT LOG:\\n'+(logs.join('\\n')||'Нет ошибок или сообщений')+'\\n\\nПоследние JS-ресурсы:\\n'+(resources.join('\\n')||'Нет данных');
-  panel.append(title,note,info);document.body.appendChild(panel);
- }catch(e){try{__fdgLog('DIAGNOSTIC_PANEL_ERROR '+e);}catch(_){}}
-};
-window.addEventListener('load',function(){setTimeout(function(){var r=(document.getElementById('web-root') || document.getElementById('root'));if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},12000);},{once:true});
-window.addEventListener('error',function(){setTimeout(function(){var r=(document.getElementById('web-root') || document.getElementById('root'));if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},0);});
-window.addEventListener('unhandledrejection',function(){setTimeout(function(){var r=(document.getElementById('web-root') || document.getElementById('root'));if(!r||!r.childElementCount)window.__fdgVisibleBootDiagnostic();},0);});
-(function(){var original=Document.prototype.getElementById;Document.prototype.getElementById=function(id){var node=original.call(this,id);if(id==='root'||id==='web-root'){try{__fdgLog('ROOT_LOOKUP found='+(!!node)+' nodeType='+(node&&node.nodeType)+' readyState='+document.readyState+' body='+(!!document.body)+' url='+location.href);}catch(e){}}return node;};})();
-</script>
+  <head>
+
 
 <script>
 (function () {
