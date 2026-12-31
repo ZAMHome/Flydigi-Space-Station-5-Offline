@@ -182,10 +182,10 @@ function translateNode(node){
   if(ru){
    const context=parent.parentElement?.textContent||"";
    const translated=TEXT_RU[trimmed]||(trimmed==="and"&&/X-Haptics[\s\S]*firmware update/i.test(context)?"и":undefined);
-   if(translated){if(!originalText.has(textNode))originalText.set(textNode,raw);textNode.nodeValue=raw.replace(trimmed,translated)}
+   if(translated){if(!originalText.has(textNode))originalText.set(textNode,{raw,translated});textNode.nodeValue=raw.replace(trimmed,translated)}
   }else if(originalText.has(textNode)){
-   const original=originalText.get(textNode),translated=TEXT_RU[trimmed];
-   if(translated&&raw===raw.replace(trimmed,translated))textNode.nodeValue=original;
+   const saved=originalText.get(textNode);
+   if(trimmed===saved.translated)textNode.nodeValue=saved.raw;
    originalText.delete(textNode);
   }
  }
@@ -213,7 +213,7 @@ function hideWebRecommendations(root=document){
  const selectors='[data-spec*="web-recommend" i],[class*="web-recommend" i],[class*="webRecommend"]';
  try{root.querySelectorAll(selectors).forEach(el=>{el.style.setProperty("display","none","important")})}catch{}
  const candidates=root.querySelectorAll?root.querySelectorAll("p,div,section,aside"): [];
- for(const link of root.querySelectorAll?root.querySelectorAll("a[href*=space_station.flydigi.com]"):[]){
+ for(const link of root.querySelectorAll?root.querySelectorAll("a[href*="space_station.flydigi.com"]"):[]){
   const p=link.closest("p")||link.parentElement;
   if(p&&p.textContent.trim().length<260)p.style.setProperty("display","none","important");
  }
