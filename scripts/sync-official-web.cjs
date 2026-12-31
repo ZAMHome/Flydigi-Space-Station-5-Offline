@@ -11,7 +11,7 @@ const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 const ASSET_EXT = /\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|gif|ico|mp4|webm)$/i;
 
 async function get(url) {
-  const response = await fetch(url, { headers: { "user-agent": USER_AGENT, "accept": "*/*" }, redirect: "follow" });
+  const response = await fetch(url, { headers: { "user-agent": USER_AGENT, "accept": "*/*" }, redirect: "follow", signal: AbortSignal.timeout(45000) });
   if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
   return response;
 }
@@ -64,6 +64,7 @@ function htmlEntryUrls(html, base) {
 async function downloadGraph(html, base, outDir, prefix) {
   const queue = htmlEntryUrls(html, base);
   const required = new Set(queue);
+  console.log("Starting official asset graph:", base, "initial assets:", queue.length);
   const seen = new Set();
   let nextIndex = 0;
   let completed = 0;
@@ -111,7 +112,7 @@ async function downloadGraph(html, base, outDir, prefix) {
       }
     }
   }
-  const workers = Math.min(12, Math.max(1, queue.length));
+  const workers = Math.min(8, Math.max(1, queue.length));
   await Promise.all(Array.from({ length: workers }, () => worker()));
   if (failure) throw failure;
   console.log("Downloaded", seen.size, "official assets from", base);
