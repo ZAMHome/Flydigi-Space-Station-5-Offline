@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Report only when the root contains visible, meaningful UI. A wrapper node
 // alone is not proof that React rendered the application.
 window.addEventListener('DOMContentLoaded', () => {
-  const root = document.getElementById('root');
+  const root = document.getElementById('web-root') || document.getElementById('root');
   if (!root) return;
   let reported = false;
   const report = () => {
