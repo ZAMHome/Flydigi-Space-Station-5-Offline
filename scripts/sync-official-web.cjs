@@ -93,7 +93,7 @@ async function downloadGraph(html, base, outDir, prefix) {
     await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
     if (source !== null) {
       for (const ref of refsFrom(source, url)) {
-        if (/\.(?:m?js|css|wasm|woff2?|ttf)(?:\?|$)/i.test(new URL(ref).pathname) || (/\.json(?:\?|$)/i.test(new URL(ref).pathname) && !/\/locales\//i.test(new URL(ref).pathname))) required.add(ref);
+        if (/\.(?:m?js|css|wasm|woff2?|ttf)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
         if (!seen.has(ref)) queue.push(ref);
       }
     }
