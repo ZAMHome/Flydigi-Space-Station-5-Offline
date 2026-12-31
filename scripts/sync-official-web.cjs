@@ -60,6 +60,7 @@ function htmlEntryUrls(html, base) {
 }
 async function downloadGraph(html, base, outDir, prefix) {
   const queue = htmlEntryUrls(html, base);
+  const required = new Set(queue);
   const seen = new Set();
   while (queue.length) {
     const url = queue.shift();
@@ -68,7 +69,16 @@ async function downloadGraph(html, base, outDir, prefix) {
     const parsed = new URL(url);
     const dest = safeDestination(outDir, prefix + parsed.pathname);
     await fs.mkdir(path.dirname(dest), { recursive: true });
-    const response = await get(url);
+    let response;
+    try {
+      response = await get(url);
+    } catch (error) {
+      if (!required.has(url) && /HTTP 404/.test(String(error))) {
+        console.warn("Skipping optional resource not published by Flydigi:", parsed.pathname);
+        continue;
+      }
+      throw error;
+    }
     const buffer = Buffer.from(await response.arrayBuffer());
     if (!buffer.length) throw new Error("Empty asset: " + url);
     const type = (response.headers.get("content-type") || "").toLowerCase();
