@@ -214,7 +214,7 @@ function hideWebRecommendations(root=document){
  const selectors='[data-spec*="web-recommend" i],[class*="web-recommend" i],[class*="webRecommend"]';
  try{root.querySelectorAll(selectors).forEach(el=>{el.style.setProperty("display","none","important")})}catch{}
  const candidates=root.querySelectorAll?root.querySelectorAll("p,div,section,aside"): [];
- for(const link of root.querySelectorAll?root.querySelectorAll("a[href*="space_station.flydigi.com"]"):[]){
+ for(const link of root.querySelectorAll?root.querySelectorAll('a[href*="space_station.flydigi.com"]'):[]){
   const p=link.closest("p")||link.parentElement;
   if(p&&p.textContent.trim().length<260)p.style.setProperty("display","none","important");
  }
