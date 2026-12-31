@@ -92,7 +92,7 @@ async function downloadGraph(html, base, outDir, prefix) {
         const buffer = Buffer.from(await response.arrayBuffer());
         if (!buffer.length) throw new Error("Empty asset: " + url);
         const type = (response.headers.get("content-type") || "").toLowerCase();
-        const isTextAsset = /javascript|ecmascript|text\\/css/.test(type) || /\\.(?:m?js|css)$/i.test(parsed.pathname);
+        const isTextAsset = /javascript|ecmascript|text\/css/.test(type) || /\.(?:m?js|css)$/i.test(parsed.pathname);
         const source = isTextAsset ? buffer.toString("utf8") : null;
         const localSource = prefix === "keyboard" && source !== null
           ? rewriteKeyboardAssetPaths(source)
@@ -100,7 +100,7 @@ async function downloadGraph(html, base, outDir, prefix) {
         await fs.writeFile(dest, localSource === null || localSource === source ? buffer : Buffer.from(localSource, "utf8"));
         if (source !== null) {
           for (const ref of refsFrom(source, url)) {
-            if (/\\.(?:m?js|css|wasm|woff2?|ttf)(?:\\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
+            if (/\.(?:m?js|css|wasm|woff2?|ttf)(?:\?|$)/i.test(new URL(ref).pathname)) required.add(ref);
             if (!seen.has(ref)) queue.push(ref);
           }
         }
