@@ -50,6 +50,16 @@ jobs:
           }
           Write-Host "Official web refresh and RU localization verified. Extension $($info.localizationExtensionVersion)."
 
+      - name: Syntax-check application scripts
+        run: |
+          node --check main.js
+          node --check offline-ru-overlay.js
+          node --check scripts/sync-official-web.cjs
+          node --check scripts/verify-offline-assets.cjs
+
+      - name: Verify every bundled asset and keyboard API contract
+        run: node scripts/verify-offline-assets.cjs
+
       - name: Build Windows x64 portable executable
         run: npm run dist:win
 
