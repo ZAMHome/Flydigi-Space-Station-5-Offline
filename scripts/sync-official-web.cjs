@@ -11,9 +11,36 @@ const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36
 const ASSET_EXT = /\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|otf|eot|gif|ico|mp4|webm)$/i;
 
 async function get(url) {
-  const response = await fetch(url, { headers: { "user-agent": USER_AGENT, "accept": "*/*" }, redirect: "follow", signal: AbortSignal.timeout(45000) });
-  if (!response.ok) throw new Error("HTTP " + response.status + " for " + url);
-  return response;
+  let lastError;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(url, {
+        headers: { "user-agent": USER_AGENT, "accept": "*/*" },
+        redirect: "follow",
+        signal: AbortSignal.timeout(75000)
+      });
+      if (response.ok) return response;
+
+      const error = new Error("HTTP " + response.status + " for " + url);
+      if (response.status < 500 || attempt === 3) throw error;
+      lastError = error;
+    } catch (error) {
+      lastError = error;
+      const retryable = error?.name === "TimeoutError" ||
+        error?.name === "AbortError" ||
+        error?.name === "TypeError" ||
+        /HTTP 5\\d\\d/.test(String(error));
+      if (!retryable || attempt === 3) {
+        const detailed = new Error("Request failed for " + url + " after " + attempt + " attempt(s): " + String(error?.message || error));
+        detailed.name = error?.name || "Error";
+        throw detailed;
+      }
+    }
+
+    console.warn("[FSS5] Temporary download failure; retrying", attempt + "/2:", url);
+    await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+  }
+  throw lastError;
 }
 async function getText(url) { return (await get(url)).text(); }
 function safeDestination(baseDir, pathname) {
