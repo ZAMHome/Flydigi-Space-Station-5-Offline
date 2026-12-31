@@ -28,7 +28,7 @@ function refsFrom(source, currentUrl) {
   const patterns = [
     /(?:from\s*|import\s*\(\s*)["']([^"']+)["']/g,
     /url\(\s*["']?([^)"']+)["']?\s*\)/g,
-    /["']((?:\/|\.{1,2}\/)?(?:assets|images|static)\/[^"' ]+\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|gif|ico|mp4|webm)(?:\?[^"']*)?)["']/g
+    /["']((?:\/|\.{1,2}\/)?(?:assets|images|static)\/[^"' ]+\.(?:m?js|css|wasm|json|png|jpe?g|webp|svg|woff2?|ttf|otf|eot|gif|ico|mp4|webm)(?:\?[^"']*)?)["']/g
   ];
   for (const re of patterns) {
     let match;
